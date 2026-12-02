@@ -1,0 +1,734 @@
+generator client {
+provider = "prisma-client-js"
+}
+datasource db {
+provider = "mysql"
+  url = env("DATABASE_URL")
+}
+enum SubscriptionStatus {
+ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+enum ProxySessionStatus {
+CONNECTING
+  CONNECTED
+  DISCONNECTED
+  FAILED
+}
+model User {
+id String @id @default(cuid())
+  email String @unique
+ 
+  passwordHash String?
+ 
+  name String?
+  phone String?
+ 
+  emailVerifiedAt DateTime?
+ 
+  createdAt DateTime @default(now())
+ 
+  updatedAt DateTime @updatedAt
+ 
+  sessions Session[]
+ 
+  subscriptions Subscription[]
+ 
+  devices Device[]
+ 
+  favorites FavoriteLocation[]
+ 
+  preferences UserPreference?
+ 
+  proxySessions ProxySession[]
+  userRoles UserRole[]
+  guestAccount GuestAccount?
+}
+model Role {
+id String @id @default(cuid())
+ 
+  name String @unique
+ 
+  users UserRole[]
+ 
+  permissions RolePermission[]
+}
+model Permission {
+id String @id @default(cuid())
+ 
+  name String @unique
+ 
+  roles RolePermission[]
+}
+model UserRole {
+userId String
+  roleId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  role Role @relation(fields:[roleId],references:[id],onDelete:Cascade)
+  @@id([userId,roleId])
+}
+model RolePermission {
+roleId String
+  permissionId String
+  role Role @relation(fields:[roleId],references:[id],onDelete:Cascade)
+  permission Permission @relation(fields:[permissionId],references:[id],onDelete:Cascade)
+  @@id([roleId,permissionId])
+}
+model Session {
+id String @id @default(cuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  tokenHash String @unique
+ 
+  expiresAt DateTime
+ 
+  revokedAt DateTime?
+ 
+  createdAt DateTime @default(now())
+}
+model GuestAccount {
+  id String @id @default(cuid())
+  userId String @unique
+  installationId String @unique
+  sessionTokenHash String @unique
+  packageId String
+  bandwidthAllowanceBytes BigInt?
+  bandwidthConsumedBytes BigInt @default(0)
+  expiresAt DateTime
+  status String @default("ACTIVE")
+  createdAt DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  package Package @relation(fields:[packageId], references:[id])
+  @@index([status, expiresAt])
+}
+model RefreshToken {
+id String @id @default(cuid())
+  userId String
+  tokenHash String @unique
+ 
+  expiresAt DateTime
+ 
+  revokedAt DateTime?
+}
+model EmailVerificationToken {
+id String @id @default(cuid())
+  userId String
+  tokenHash String @unique
+ 
+  expiresAt DateTime
+  usedAt DateTime?
+}
+model PasswordResetToken {
+id String @id @default(cuid())
+  userId String
+  tokenHash String @unique
+ 
+  expiresAt DateTime
+  usedAt DateTime?
+}
+model Package {
+id String @id @default(cuid())
+ 
+  name String
+  slug String @unique
+ 
+  description String?
+ 
+  monthlyPrice Decimal @db.Decimal(10,2)
+ 
+  yearlyPrice Decimal @db.Decimal(10,2)
+ 
+  currency String @default("USD")
+
+  stripeProductId String?
+  stripeMonthlyPriceId String?
+  stripeYearlyPriceId String?
+ 
+  bandwidthBytes BigInt?
+ 
+  unlimitedBandwidth Boolean @default(false)
+ 
+  deviceLimit Int?
+ 
+  active Boolean @default(true)
+ 
+  popular Boolean @default(false)
+ 
+  displayOrder Int @default(0)
+ 
+  subscriptions Subscription[]
+ 
+  locations PackageLocation[]
+ 
+  servers PackageServer[]
+  features PackageFeature[]
+  guestAccounts GuestAccount[]
+}
+model Feature {
+id String @id @default(cuid())
+ 
+  key String @unique
+ 
+  name String
+  enabled Boolean @default(true)
+  packages PackageFeature[]
+}
+model PackageFeature {
+packageId String
+  featureId String
+  package Package @relation(fields:[packageId],references:[id],onDelete:Cascade)
+  feature Feature @relation(fields:[featureId],references:[id],onDelete:Cascade)
+  @@id([packageId,featureId])
+}
+model Subscription {
+id String @id @default(cuid())
+  userId String
+  packageId String
+ 
+  status SubscriptionStatus
+  billingCycle String @default("monthly")
+  user User @relation(fields:[userId],references:[id])
+  package Package @relation(fields:[packageId],references:[id])
+ 
+  currentPeriodEnd DateTime?
+
+  stripeSubscriptionId String? @unique
+  stripeCustomerId String?
+ 
+  canceledAt DateTime?
+ 
+  createdAt DateTime @default(now())
+}
+model SubscriptionHistory {
+id String @id @default(cuid())
+  subscriptionId String
+ 
+  status String
+ 
+  metadata Json?
+ 
+  createdAt DateTime @default(now())
+}
+model Country {
+id String @id @default(cuid())
+ 
+  code String @unique
+ 
+  name String
+ 
+  flag String?
+  enabled Boolean @default(true)
+  regions Region[]
+ 
+  locations Location[]
+}
+model Region {
+id String @id @default(cuid())
+ 
+  name String
+  countryId String
+ 
+  country Country @relation(fields:[countryId],references:[id])
+ 
+  locations Location[]
+}
+model Location {
+id String @id @default(cuid())
+ 
+  name String
+ 
+  city String
+ 
+  code String @unique
+  countryId String
+ 
+  regionId String
+ 
+  country Country @relation(fields:[countryId],references:[id])
+  region Region @relation(fields:[regionId],references:[id])
+  enabled Boolean @default(true)
+ 
+  displayOrder Int @default(0)
+ 
+  servers ProxyServer[]
+ 
+  favorites FavoriteLocation[]
+  packages PackageLocation[]
+}
+model ProxyServer {
+id String @id @default(cuid())
+ 
+  identifier String @unique
+ 
+  name String
+ 
+  hostname String
+ 
+  ipAddress String?
+ 
+  port Int
+ 
+  protocol String
+ 
+  username String?
+ 
+  passwordEncrypted String?
+ 
+  capacity Int?
+  enabled Boolean @default(true)
+ 
+  maintenance Boolean @default(false)
+ 
+  locationId String
+  location Location @relation(fields:[locationId],references:[id])
+ 
+  health ServerHealth[]
+ 
+  sessions ProxySession[]
+  packages PackageServer[]
+}
+model ServerHealth {
+id String @id @default(cuid())
+ 
+  serverId String
+ 
+  latencyMs Int?
+ 
+  status String
+ 
+  server ProxyServer @relation(fields:[serverId],references:[id],onDelete:Cascade)
+  checkedAt DateTime @default(now())
+}
+model PackageLocation {
+packageId String
+ 
+  locationId String
+  package Package @relation(fields:[packageId],references:[id],onDelete:Cascade)
+  location Location @relation(fields:[locationId],references:[id],onDelete:Cascade)
+  @@id([packageId,locationId])
+}
+model PackageServer {
+packageId String
+ 
+  serverId String
+  package Package @relation(fields:[packageId],references:[id],onDelete:Cascade)
+ 
+  server ProxyServer @relation(fields:[serverId],references:[id],onDelete:Cascade)
+  @@id([packageId,serverId])
+}
+model FavoriteLocation {
+userId String
+ 
+  locationId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  location Location @relation(fields:[locationId],references:[id],onDelete:Cascade)
+  @@id([userId,locationId])
+}
+model ProxySession {
+id String @id @default(cuid())
+  userId String
+ 
+  serverId String
+ 
+  status ProxySessionStatus
+ 
+  startedAt DateTime @default(now())
+ 
+  endedAt DateTime?
+  user User @relation(fields:[userId],references:[id])
+ 
+  server ProxyServer @relation(fields:[serverId],references:[id])
+}
+model Device {
+id String @id @default(cuid())
+  userId String
+ 
+  name String
+  fingerprint String @unique
+  lastSeenAt DateTime?
+ 
+  revokedAt DateTime?
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+}
+model BandwidthUsage {
+id String @id @default(cuid())
+  userId String
+ 
+  periodStart DateTime
+ 
+  periodEnd DateTime
+ 
+  downloadBytes BigInt @default(0)
+ 
+  uploadBytes BigInt @default(0)
+  @@unique([userId,periodStart])
+}
+model UsageRecord {
+id String @id @default(cuid())
+ 
+  usageId String
+ 
+  sessionId String?
+ 
+  downloadBytes BigInt
+ 
+  uploadBytes BigInt
+  recordedAt DateTime @default(now())
+}
+model UsageQuota {
+id String @id @default(cuid())
+  packageId String
+ 
+  limitBytes BigInt?
+ 
+  resetDay Int
+}
+model Payment {
+id String @id @default(cuid())
+  userId String
+ 
+  amount Decimal @db.Decimal(10,2)
+ 
+  currency String
+ 
+  status String
+ 
+  providerId String?
+ 
+  createdAt DateTime @default(now())
+}
+model Invoice {
+id String @id @default(cuid())
+  userId String
+ 
+  providerId String?
+ 
+  amount Decimal @db.Decimal(10,2)
+ 
+  status String
+ 
+  issuedAt DateTime @default(now())
+}
+model Refund {
+id String @id @default(cuid())
+  paymentId String
+ 
+  amount Decimal @db.Decimal(10,2)
+ 
+  status String
+ 
+  createdAt DateTime @default(now())
+}
+model StripeWebhookEvent {
+id String @id @default(cuid())
+  eventId String @unique
+ 
+  type String
+ 
+  payload Json
+  receivedAt DateTime @default(now())
+  processedAt DateTime?
+}
+model Notification {
+id String @id @default(cuid())
+  title String
+  body String
+  campaignId String?
+  couponCode String?
+  ctaLabel String?
+  targetAudience String @default("EVERYONE")
+  expiresAt DateTime?
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+ 
+  scheduledAt DateTime?
+ 
+  createdAt DateTime @default(now())
+  @@index([campaignId, scheduledAt, expiresAt])
+}
+model UserNotification {
+userId String
+ 
+  notificationId String
+ 
+  readAt DateTime?
+  @@id([userId,notificationId])
+}
+model UserPreference {
+userId String @id
+ 
+  autoConnect Boolean @default(false)
+ 
+  smartLocation Boolean @default(true)
+ 
+  notifications Boolean @default(true)
+ 
+  darkMode Boolean @default(false)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+}
+model GlobalSetting {
+key String @id
+  value Json
+ 
+  updatedAt DateTime @updatedAt
+}
+model FeatureFlag {
+id String @id @default(cuid())
+  featureId String
+  enabled Boolean @default(true)
+}
+model AppearanceSetting {
+id String @id @default(cuid())
+ 
+  name String @default("default")
+ 
+  tokens Json
+ 
+  published Boolean @default(false)
+ 
+  updatedAt DateTime @updatedAt
+}
+model AuditLog {
+id String @id @default(cuid())
+  userId String?
+ 
+  action String
+ 
+  entity String
+ 
+  entityId String?
+ 
+  metadata Json?
+ 
+  createdAt DateTime @default(now())
+}
+model LoginAttempt {
+id String @id @default(cuid())
+  email String
+ 
+  ipAddress String?
+ 
+  successful Boolean @default(false)
+ 
+  attemptedAt DateTime @default(now())
+}
+model BackgroundJob {
+id String @id @default(cuid())
+ 
+  type String
+ 
+  payload Json
+ 
+  status String @default("pending")
+ 
+  attempts Int @default(0)
+ 
+  runAt DateTime @default(now())
+ 
+  lockedAt DateTime?
+ 
+  completedAt DateTime?
+ 
+  failedAt DateTime?
+}
+model ScheduledJob {
+id String @id @default(cuid())
+ 
+  type String
+ 
+  schedule String
+ 
+  payload Json?
+  enabled Boolean @default(true)
+ 
+  nextRunAt DateTime
+}
+model RateLimitRecord {
+id String @id @default(cuid())
+ 
+  key String @unique
+ 
+  count Int @default(0)
+ 
+  windowStart DateTime
+ 
+  expiresAt DateTime
+}
+
+model SupportTicket {
+  id String @id @default(cuid())
+  ticketNumber String @unique
+  customerEmail String
+  subject String
+  category String @default("general")
+  priority String @default("normal")
+  status String @default("OPEN")
+  assignedAdminId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  messages TicketMessage[]
+  @@index([status, priority])
+  @@index([customerEmail])
+}
+
+model TicketMessage {
+  id String @id @default(cuid())
+  ticketId String
+  authorEmail String
+  body String @db.Text
+  internal Boolean @default(false)
+  createdAt DateTime @default(now())
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  @@index([ticketId, createdAt])
+}
+
+model EmailTemplate {
+  id String @id @default(cuid())
+  name String @unique
+  subject String
+  category String @default("account")
+  trigger String @default("MANUAL")
+  variables Json?
+  htmlContent String @db.Text
+  textContent String @db.Text
+  defaultHtmlContent String? @db.Text
+  defaultTextContent String? @db.Text
+  defaultSubject String?
+  enabled Boolean @default(true)
+  isSystem Boolean @default(false)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+  deliveries EmailDeliveryLog[]
+}
+
+model EmailDeliveryLog {
+  id String @id @default(cuid())
+  templateId String?
+  template EmailTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  recipient String
+  status String
+  messageId String?
+  error String? @db.Text
+  attempts Int @default(1)
+  createdAt DateTime @default(now())
+  @@index([templateId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Campaign {
+  id String @id @default(cuid())
+  internalName String @unique
+  publicTitle String
+  subtitle String?
+  description String @db.Text
+  imageUrl String? @db.Text
+  lightBackgroundColor String?
+  darkBackgroundColor String?
+  lightTextColor String?
+  darkTextColor String?
+  icon String?
+  ctaLabel String @default("View offer")
+  packageId String?
+  couponCode String?
+  placement String @default("BANNER_AND_POPUP")
+  trigger String @default("LAUNCH")
+  audience String @default("EVERYONE")
+  startsAt DateTime
+  endsAt DateTime?
+  timezone String @default("UTC")
+  frequency String @default("ONCE_PER_CAMPAIGN")
+  cooldownMinutes Int @default(0)
+  dismissible Boolean @default(true)
+  countdownEnabled Boolean @default(false)
+  priority Int @default(0)
+  active Boolean @default(false)
+  popupTemplateId String?
+  bannerEnabled Boolean @default(true)
+  autoPopupEnabled Boolean @default(true)
+  bannerClickAction String @default("OPEN_POPUP_TEMPLATE")
+  bannerExternalUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  notifications Notification[]
+  popupTemplate PopupTemplate? @relation(fields: [popupTemplateId], references: [id], onDelete: SetNull)
+  @@index([active, startsAt, endsAt])
+  @@index([placement, audience])
+  @@index([popupTemplateId])
+}
+
+model PopupTemplate {
+  id String @id @default(cuid())
+  name String @unique
+  configuration Json
+  active Boolean @default(true)
+  starterKey String? @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  campaigns Campaign[]
+  @@index([active, updatedAt])
+}
+
+model Coupon {
+  id String @id @default(cuid())
+  name String
+  code String @unique
+  discountType String @default("PERCENTAGE")
+  discountValue Decimal @db.Decimal(10, 2)
+  currency String @default("USD")
+  packageIds Json?
+  billingCycles Json?
+  startsAt DateTime
+  expiresAt DateTime?
+  maxRedemptions Int?
+  maxPerCustomer Int @default(1)
+  firstTimeOnly Boolean @default(false)
+  duration String @default("ONCE")
+  active Boolean @default(true)
+  stripeCouponId String?
+  stripePromotionCodeId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([active, startsAt, expiresAt])
+}
+
+model CouponRedemption {
+  id String @id @default(cuid())
+  couponId String
+  userId String?
+  installationId String?
+  stripeCheckoutSessionId String? @unique
+  redeemedAt DateTime @default(now())
+  @@index([couponId, userId, redeemedAt])
+  @@index([couponId, installationId, redeemedAt])
+}
+
+model CampaignEvent {
+  id String @id @default(cuid())
+  campaignId String
+  userId String?
+  installationId String?
+  eventType String
+  metadata Json?
+  createdAt DateTime @default(now())
+  @@index([campaignId, eventType, createdAt])
+  @@index([userId, campaignId, eventType])
+  @@index([installationId, campaignId, eventType])
+}
+
+model Feedback {
+  id String @id @default(cuid())
+  userId String?
+  installationId String?
+  sentiment String
+  category String?
+  message String? @db.Text
+  reviewed Boolean @default(false)
+  resolved Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([sentiment, createdAt])
+  @@index([reviewed, resolved])
+}

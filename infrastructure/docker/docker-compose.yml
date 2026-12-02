@@ -1,0 +1,9 @@
+services:
+  mysql:
+    image: mysql:8.4
+    ports: ["3306:3306"]
+    environment: { MYSQL_DATABASE: zero_proxy, MYSQL_USER: zero_proxy, MYSQL_PASSWORD: zero_proxy_local_only, MYSQL_ROOT_PASSWORD: root_local_only }
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes: [zero_proxy_mysql_data:/var/lib/mysql]
+    healthcheck: { test: ["CMD-SHELL", "mysqladmin ping -h localhost -u zero_proxy -pzero_proxy_local_only"], interval: 5s, timeout: 5s, retries: 20 }
+volumes: { zero_proxy_mysql_data: {} }
