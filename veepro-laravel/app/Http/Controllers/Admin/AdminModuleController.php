@@ -150,6 +150,16 @@ class AdminModuleController
         return redirect()->route('admin.module', ['module' => 'support-tickets', 'ticket' => $id])->with('status', 'Support reply added.');
     }
 
+    public function updateFeedback(Request $request, string $id)
+    {
+        $record = DB::table('Feedback')->where('id', $id)->first();
+        abort_unless($record, 404);
+        $data = $request->validate(['reviewed' => ['sometimes', 'boolean'], 'resolved' => ['sometimes', 'boolean']]);
+        DB::table('Feedback')->where('id', $id)->update([...$data, 'updatedAt' => now()]);
+        $this->audit('UPDATE', 'Feedback', $id, 'user-feedback', $data);
+        return redirect()->route('admin.module', 'user-feedback')->with('status', 'Feedback status updated.');
+    }
+
     public function store(Request $request, string $module)
     {
         abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);

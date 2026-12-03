@@ -33,5 +33,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::delete('/module/{module}/{id}', [AdminModuleController::class, 'destroy'])->name('module.destroy');
     Route::post('/module/roles-permissions/{id}/permissions', [AdminModuleController::class, 'saveRolePermissions'])->name('module.permissions');
     Route::post('/module/support-tickets/{id}/messages', [AdminModuleController::class, 'addTicketMessage'])->name('module.ticket-message');
+    Route::post('/module/user-feedback/{id}/status', [AdminModuleController::class, 'updateFeedback'])->name('module.feedback-status');
     Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
 });
