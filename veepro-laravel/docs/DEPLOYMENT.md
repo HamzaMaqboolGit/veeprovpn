@@ -7,7 +7,7 @@
    The committed `.hostinger/site.json` records `veeprovpn.store` as a PHP target with
    `public` as its document root; it does not contain credentials.
 3. Copy `.env.example` to `.env` outside the public directory.
-4. Set `APP_KEY`, `APP_URL`, `PROXY_CREDENTIALS_KEY`, and the individual `DB_*` variables. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used. Keep `PROXY_CREDENTIALS_KEY` stable after any credentials have been encrypted.
+4. Set `APP_KEY`, `APP_URL`, `PROXY_CREDENTIALS_KEY`, and the individual `DB_*` variables. Replace the example `DB_HOST=127.0.0.1` with the exact MySQL hostname shown for this database in Hostinger if hPanel provides a host such as `db531.hstgr.io`; do not infer the host from the website domain. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used. Keep `PROXY_CREDENTIALS_KEY` stable after any credentials have been encrypted.
 5. Run `composer install --no-dev --optimize-autoloader --no-interaction`.
 6. Run `php artisan migrate --force`; the Laravel migrations are additive and create only framework infrastructure tables (`sessions`, cache/jobs, and Sanctum tokens).
 7. Run `php artisan veepro:db-check --json` and require a real `SELECT 1` result, no missing tables/columns, and no missing required settings before enabling traffic.
