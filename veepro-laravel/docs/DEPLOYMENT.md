@@ -33,4 +33,12 @@ Use Hostinger cron for scheduled work where persistent workers are unavailable:
 * * * * * cd /path/to/veepro-laravel && php artisan schedule:run >> /dev/null 2>&1
 ```
 
+For queued mail, webhook follow-up, and other database-backed jobs, add a second
+minute cron entry. It exits after the queue is empty or after 50 seconds, so it
+does not require a persistent worker:
+
+```text
+* * * * * cd /path/to/veepro-laravel && php artisan veepro:queue >> storage/logs/queue-cron.log 2>&1
+```
+
 The original application remains outside this directory until API, admin, Stripe, SMTP, extension, and proxy acceptance tests pass. The current Laravel migration is not yet a production replacement; run the acceptance matrix before switching the Hostinger document root. No production connection was tested from this workspace.
