@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -198,6 +199,28 @@ class AdminController
     public function store(Request $request, string $resource)
     {
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404);
+        if ($resource === 'admin-users') {
+            $data = $request->validate([
+                'email' => ['required', 'email', 'max:191'],
+                'name' => ['nullable', 'string', 'max:191'],
+                'password' => ['required', 'string', 'min:8', 'max:255'],
+                'roleName' => ['nullable', 'in:ADMIN,SUPER_ADMIN,admin,super_admin'],
+            ]);
+            $roleName = strtoupper((string) ($data['roleName'] ?? 'ADMIN'));
+            $role = DB::table('Role')->where('name', $roleName)->first();
+            abort_unless($role, 422, "Role {$roleName} is not configured");
+            $user = DB::transaction(function () use ($data, $role): object {
+                $id = (string) Str::uuid();
+                DB::table('User')->insert([
+                    'id' => $id, 'email' => strtolower($data['email']), 'name' => $data['name'] ?? null,
+                    'passwordHash' => Hash::make($data['password']), 'emailVerifiedAt' => now(),
+                    'createdAt' => now(), 'updatedAt' => now(),
+                ]);
+                DB::table('UserRole')->insert(['userId' => $id, 'roleId' => $role->id]);
+                return DB::table('User')->where('id', $id)->first(['id', 'email', 'name', 'emailVerifiedAt', 'createdAt', 'updatedAt']);
+            });
+            return response()->json([...((array) $user), 'role' => $role->name], 201);
+        }
         $fields = self::FIELDS[$resource]; $payload = $request->only($fields);
         if ($resource === 'users' || $resource === 'admin-users') {
             $request->validate(['email' => ['required', 'email'], 'name' => ['nullable', 'string', 'max:191'], 'password' => ['required', 'string', 'min:8']]);
@@ -218,6 +241,28 @@ class AdminController
     public function update(Request $request, string $resource, string $id)
     {
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404); abort_unless(DB::table(self::TABLES[$resource])->where('id', $id)->exists(), 404);
+        if ($resource === 'admin-users') {
+            $existingRoles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->pluck('role.name')->map(fn ($name): string => strtoupper((string) $name));
+            abort_unless($existingRoles->intersect(['ADMIN', 'SUPER_ADMIN'])->isNotEmpty(), 404, 'Administrator not found');
+            $data = $request->validate(['name' => ['sometimes', 'nullable', 'string', 'max:191'], 'email' => ['sometimes', 'email', 'max:191'], 'password' => ['sometimes', 'nullable', 'string', 'min:8', 'max:255'], 'roleName' => ['sometimes', 'in:ADMIN,SUPER_ADMIN,admin,super_admin']]);
+            $requestedRole = array_key_exists('roleName', $data) ? strtoupper((string) $data['roleName']) : null;
+            if ($requestedRole === 'ADMIN' && $existingRoles->contains('SUPER_ADMIN') && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('role.name', 'SUPER_ADMIN')->count() <= 1) {
+                return response()->json(['message' => 'The last super administrator cannot be demoted'], 422);
+            }
+            DB::transaction(function () use ($data, $id, $requestedRole): void {
+                $updates = [];
+                foreach (['name', 'email'] as $field) if (array_key_exists($field, $data)) $updates[$field] = $field === 'email' ? strtolower((string) $data[$field]) : $data[$field];
+                if (! empty($data['password'])) $updates['passwordHash'] = Hash::make($data['password']);
+                if ($updates) { $updates['updatedAt'] = now(); DB::table('User')->where('id', $id)->update($updates); }
+                if ($requestedRole !== null) {
+                    $role = DB::table('Role')->where('name', $requestedRole)->first();
+                    abort_unless($role, 422, "Role {$requestedRole} is not configured");
+                    DB::table('UserRole')->where('userId', $id)->delete();
+                    DB::table('UserRole')->insert(['userId' => $id, 'roleId' => $role->id]);
+                }
+            });
+            return response()->json(DB::table('User')->where('id', $id)->first(['id', 'email', 'name', 'emailVerifiedAt', 'createdAt', 'updatedAt']));
+        }
         $payload = $request->only(self::FIELDS[$resource]);
         if ($resource === 'users' || $resource === 'admin-users') { if ($request->filled('password')) $payload['passwordHash'] = Hash::make((string) $request->input('password')); unset($payload['password']); }
         if ($resource === 'proxy-servers') {
@@ -232,6 +277,18 @@ class AdminController
     public function destroy(string $resource, string $id)
     {
         abort_unless(isset(self::TABLES[$resource]), 404); abort_unless(DB::table(self::TABLES[$resource])->where('id', $id)->exists(), 404);
+        if ($resource === 'admin-users') {
+            $roles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->pluck('role.name')->map(fn ($name): string => strtoupper((string) $name));
+            abort_unless($roles->intersect(['ADMIN', 'SUPER_ADMIN'])->isNotEmpty(), 404, 'Administrator not found');
+            if ($roles->contains('SUPER_ADMIN') && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('role.name', 'SUPER_ADMIN')->count() <= 1) return response()->json(['message' => 'The last super administrator cannot be deleted'], 422);
+            DB::transaction(function () use ($id): void {
+                DB::table('UserRole')->where('userId', $id)->delete();
+                DB::table('personal_access_tokens')->where('tokenable_type', User::class)->where('tokenable_id', $id)->delete();
+                DB::table('User')->where('id', $id)->delete();
+            });
+            return response()->json(['id' => $id, 'deleted' => true]);
+        }
+        if ($resource === 'users' && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->whereIn('role.name', ['ADMIN', 'SUPER_ADMIN'])->exists()) return response()->json(['message' => 'Administrator accounts must be managed from Admin Users'], 422);
         if (in_array($resource, ['campaigns', 'features'], true)) DB::table(self::TABLES[$resource])->where('id', $id)->update(['active' => false]); else DB::table(self::TABLES[$resource])->where('id', $id)->delete();
         return response()->json(['id' => $id, 'deleted' => true]);
     }
