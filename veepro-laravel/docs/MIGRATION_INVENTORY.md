@@ -12,7 +12,7 @@ This directory is a parallel replacement. The original NestJS, Next.js, Prisma, 
 | Subscriptions, checkout, invoices, payments, coupons, Stripe webhooks | `apps/api/src/auth/auth.controller.ts`, `payments.controller.ts` | Stripe PHP SDK, transactional webhook handlers | Checkout/webhook and subscription actions present; live Stripe acceptance pending |
 | Campaigns, popup templates, campaign events, notifications | `config.controller.ts`, `admin.controller.ts` | Campaign admin CRUD and `/api/v1/config/*` routes | Public and admin campaign/event/action routes present; live acceptance pending |
 | SMTP, templates, delivery logs, test email | `email.service.ts`, `email.controller.ts` | Laravel Mail, encrypted settings, delivery logging | SMTP test endpoints present; template delivery and live SMTP acceptance pending |
-| Support tickets, feedback, audit logs | admin/config controllers | Policies, form requests, Blade admin pages, API resources | Public/admin persistence routes present; full Blade CRUD conversion pending |
+| Support tickets, feedback, audit logs | admin/config controllers | Policies, form requests, guarded Blade module workflows, API resources | Public/admin persistence routes present; dedicated page parity and live acceptance pending |
 | Usage, bandwidth, connection sessions | Prisma schema and auth/admin controllers | Eloquent services with proxy-provider adapter | Read/admin usage foundation present; real provider compatibility still required |
 | Landing page and admin UI | `apps/extension/app/*` | Blade layouts/components with existing CSS/assets preserved | Blade landing/admin shell and CSS compiled; full page-by-page behavior conversion pending |
 | Chrome extension MV3 client and worker | `apps/extension-client/*`, `apps/extension/public/*` | Keep extension client; change API base to Laravel `/api/v1` | API route parity foundation present; extension integration and proxy acceptance pending |
@@ -24,7 +24,7 @@ This directory is a parallel replacement. The original NestJS, Next.js, Prisma, 
 - Verify Stripe test/live mode with real server-side keys, webhook signatures, subscription changes, cancellation and resume.
 - Verify SMTP delivery and email-template logging.
 - Verify the real proxy provider authorization, connection sessions and usage accounting; the original extension currently reports `SETUP_REQUIRED` rather than applying a proxy without authorized backend configuration.
-- Finish page-by-page Blade conversion and responsive acceptance against the existing admin design.
+- Finish page-by-page Blade conversion and responsive acceptance against the existing admin design; the current Blade module surface now supports explicit, allowlisted create/update/archive workflows where the underlying schema permits them.
 
 ## Database compatibility
 

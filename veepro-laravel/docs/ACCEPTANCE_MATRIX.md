@@ -12,7 +12,7 @@ This matrix is intentionally evidence-based. A local build is not treated as pro
 | Real MySQL authentication | `php artisan veepro:db-check --json` against Hostinger | Not run from this workspace |
 | Required tables and columns | `VeeproDbCheck` | Implemented; production result pending |
 | Admin authentication | Sanctum and `User` model | Local route/static checks only |
-| Full Blade admin behavior | `resources/views/admin/*` | Shell and live-data modules present; page-by-page conversion pending |
+| Full Blade admin behavior | `resources/views/admin/*`, `AdminModuleController` | Dashboard and guarded CRUD workflows are functional for editable modules; page-specific parity remains pending |
 | Chrome extension contract | Existing extension source plus `/api/v1` routes | Route foundation present; live extension test pending |
 | Stripe Checkout/webhooks | `PaymentController` | Code present; real Stripe test pending |
 | SMTP delivery | `EmailController`, encrypted DB settings | Code present; real SMTP test pending |
