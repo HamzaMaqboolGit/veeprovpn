@@ -48,6 +48,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('/auth/notifications/unread-count', [AuthController::class, 'unreadNotifications']);
             Route::get('/auth/notifications', [AuthController::class, 'notifications']);
             Route::post('/auth/notifications/read', [AuthController::class, 'markNotificationRead']);
+            Route::get('/auth/favorites', [AuthController::class, 'favorites']);
+            Route::post('/auth/favorites', [AuthController::class, 'addFavorite']);
+            Route::delete('/auth/favorites/{locationId}', [AuthController::class, 'removeFavorite']);
             Route::get('/auth/usage', [AuthController::class, 'usage']);
             Route::get('/auth/entitlements', [AuthController::class, 'entitlements']);
             Route::get('/auth/invoices', [AuthController::class, 'invoices']);

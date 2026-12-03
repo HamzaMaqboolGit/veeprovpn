@@ -67,6 +67,41 @@ class AuthController
         return response()->json(['count' => DB::table('UserNotification')->where('userId', $request->user()->id)->whereNull('readAt')->count()]);
     }
 
+    public function favorites(Request $request): JsonResponse
+    {
+        $items = DB::table('FavoriteLocation as favorite')
+            ->join('Location as location', 'location.id', '=', 'favorite.locationId')
+            ->leftJoin('Country as country', 'country.id', '=', 'location.countryId')
+            ->leftJoin('Region as region', 'region.id', '=', 'location.regionId')
+            ->where('favorite.userId', $request->user()->id)
+            ->orderBy('location.displayOrder')
+            ->orderBy('location.name')
+            ->get([
+                'location.id', 'location.name', 'location.city', 'location.code',
+                'location.countryId', 'country.code as countryCode', 'country.name as countryName',
+                'location.regionId', 'region.name as regionName', 'location.enabled',
+            ]);
+
+        return response()->json($items);
+    }
+
+    public function addFavorite(Request $request): JsonResponse
+    {
+        $data = $request->validate(['locationId' => ['required', 'string', 'exists:Location,id']]);
+        $userId = $request->user()->id;
+        $location = DB::table('Location')->where('id', $data['locationId'])->where('enabled', true)->first();
+        if (! $location) return response()->json(['message' => 'Location is unavailable'], 422);
+
+        DB::table('FavoriteLocation')->insertOrIgnore(['userId' => $userId, 'locationId' => $location->id]);
+        return response()->json(['ok' => true, 'locationId' => $location->id], 201);
+    }
+
+    public function removeFavorite(Request $request, string $locationId): JsonResponse
+    {
+        DB::table('FavoriteLocation')->where('userId', $request->user()->id)->where('locationId', $locationId)->delete();
+        return response()->json(['ok' => true, 'locationId' => $locationId]);
+    }
+
     public function markNotificationRead(Request $request): JsonResponse
     {
         $data = $request->validate(['notificationId' => ['required', 'string']]);
