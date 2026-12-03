@@ -5,6 +5,7 @@ namespace App\Models;
 class ProxyServer extends VeeproModel
 {
     protected $table = 'ProxyServer';
+    protected $hidden = ['passwordEncrypted'];
 
     protected function casts(): array
     {

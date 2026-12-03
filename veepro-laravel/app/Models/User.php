@@ -15,6 +15,7 @@ class User extends Authenticatable
     public $incrementing = false;
     protected $keyType = 'string';
     protected $guarded = [];
+    protected $hidden = ['passwordHash', 'remember_token'];
     public $timestamps = false;
 
     protected function casts(): array
