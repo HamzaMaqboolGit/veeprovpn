@@ -47,5 +47,8 @@ class VeeproAdminModulesTest extends TestCase
             $this->assertArrayHasKey('table', $definition);
             $this->assertArrayHasKey('title', $definition);
         }
+
+        $layout = file_get_contents(base_path('resources/views/layouts/admin.blade.php'));
+        $this->assertStringContainsString("\$item === 'Connection Sessions' ? 'proxy-sessions'", $layout);
     }
 }
