@@ -95,6 +95,7 @@ class AdminModuleController
         $ticketMessages = collect();
         $diagnostics = null;
         $backups = [];
+        $campaignAnalytics = null;
 
         try {
             $query = $this->moduleQuery($module, $definition['table']);
@@ -124,11 +125,40 @@ class AdminModuleController
             if ($module === 'backups-restore') {
                 $backups = $this->backupItems();
             }
+            if ($module === 'offers-campaigns' && $request->filled('analytics')) {
+                $campaignId = (string) $request->query('analytics');
+                abort_unless(DB::table('Campaign')->where('id', $campaignId)->exists(), 404);
+                $eventCounts = DB::table('CampaignEvent')
+                    ->where('campaignId', $campaignId)
+                    ->select('eventType', DB::raw('COUNT(*) as count'))
+                    ->groupBy('eventType')
+                    ->pluck('count', 'eventType');
+                $purchases = (int) ($eventCounts['PURCHASED'] ?? 0);
+                $impressions = (int) ($eventCounts['IMPRESSION'] ?? 0);
+                $revenue = DB::table('CampaignEvent')
+                    ->where('campaignId', $campaignId)
+                    ->where('eventType', 'PURCHASED')
+                    ->get(['metadata'])
+                    ->sum(function (object $event): float {
+                        $metadata = json_decode((string) $event->metadata, true);
+                        return is_array($metadata) && is_numeric($metadata['amount'] ?? null) ? (float) $metadata['amount'] : 0.0;
+                    });
+                $campaignAnalytics = [
+                    'campaignId' => $campaignId,
+                    'impressions' => $impressions,
+                    'clicks' => (int) ($eventCounts['CLICK'] ?? 0),
+                    'dismissals' => (int) ($eventCounts['DISMISSED'] ?? 0),
+                    'checkoutStarts' => (int) ($eventCounts['CHECKOUT_STARTED'] ?? 0),
+                    'successfulPurchases' => $purchases,
+                    'attributedRevenue' => $revenue,
+                    'conversionRate' => $impressions ? round($purchases / $impressions * 100, 2) : 0,
+                ];
+            }
         } catch (\Throwable) {
             $rows = collect();
         }
 
-        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages', 'diagnostics', 'backups') + [
+        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages', 'diagnostics', 'backups', 'campaignAnalytics') + [
             'title' => $definition['title'],
             'table' => $definition['table'],
             'editableFields' => self::EDITABLE[$module] ?? [],
