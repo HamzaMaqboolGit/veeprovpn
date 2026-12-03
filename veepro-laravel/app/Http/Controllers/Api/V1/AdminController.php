@@ -259,7 +259,13 @@ class AdminController
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
         $payload = array_merge($this->defaults($resource), $payload);
         if (in_array($resource, ['campaigns', 'notifications', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) { $payload['createdAt'] = now(); $payload['updatedAt'] = now(); }
-        DB::table(self::TABLES[$resource])->insert($payload);
+        DB::transaction(function () use ($resource, $payload, $id): void {
+            DB::table(self::TABLES[$resource])->insert($payload);
+            if ($resource === 'notifications') {
+                $userIds = DB::table('User')->pluck('id');
+                if ($userIds->isNotEmpty()) DB::table('UserNotification')->insert($userIds->map(fn (string $userId): array => ['userId' => $userId, 'notificationId' => $id])->all());
+            }
+        });
         return response()->json(DB::table(self::TABLES[$resource])->where('id', $id)->first(), 201);
     }
 
@@ -301,6 +307,13 @@ class AdminController
     public function destroy(string $resource, string $id)
     {
         abort_unless(isset(self::TABLES[$resource]), 404); abort_unless(DB::table(self::TABLES[$resource])->where('id', $id)->exists(), 404);
+        if ($resource === 'email-templates' && DB::table('EmailTemplate')->where('id', $id)->where('isSystem', true)->exists()) return response()->json(['message' => 'System email templates cannot be deleted'], 422);
+        if ($resource === 'roles') {
+            $role = DB::table('Role')->where('id', $id)->first();
+            abort_unless($role, 404);
+            if (strtoupper((string) $role->name) === 'SUPER_ADMIN') return response()->json(['message' => 'The super administrator role is protected'], 422);
+            if (DB::table('UserRole')->where('roleId', $id)->exists()) return response()->json(['message' => 'Roles assigned to administrators cannot be deleted'], 422);
+        }
         if ($resource === 'admin-users') {
             $roles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->pluck('role.name')->map(fn ($name): string => strtoupper((string) $name));
             abort_unless($roles->intersect(['ADMIN', 'SUPER_ADMIN'])->isNotEmpty(), 404, 'Administrator not found');
