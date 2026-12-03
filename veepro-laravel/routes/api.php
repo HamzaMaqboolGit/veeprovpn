@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\ConfigController;
@@ -15,6 +16,14 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         'service' => 'veepro-laravel',
         'timestamp' => now()->toISOString(),
     ]));
+    Route::get('/health/database', function () {
+        try {
+            DB::select('SELECT 1');
+            return response()->json(['status' => 'ok']);
+        } catch (Throwable) {
+            return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
+        }
+    });
     Route::middleware(VeeproDatabaseAvailable::class)->group(function (): void {
         Route::post('/auth/register', [AuthController::class, 'register']);
         Route::post('/auth/login', [AuthController::class, 'login']);
