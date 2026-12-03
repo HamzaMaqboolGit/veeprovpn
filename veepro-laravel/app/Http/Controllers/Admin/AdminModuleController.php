@@ -80,17 +80,19 @@ class AdminModuleController
             $roleName = strtoupper((string) ($data['roleName'] ?? 'ADMIN'));
             $role = DB::table('Role')->where('name', $roleName)->first();
             abort_unless($role, 422, "Role {$roleName} is not configured");
-            DB::transaction(function () use ($data, $role): void {
-                $id = (string) Str::uuid();
-                DB::table('User')->insert(['id' => $id, 'email' => strtolower($data['email']), 'name' => $data['name'] ?? null, 'phone' => $data['phone'] ?? null, 'passwordHash' => password_hash($data['password'], PASSWORD_BCRYPT), 'emailVerifiedAt' => now(), 'createdAt' => now(), 'updatedAt' => now()]);
-                DB::table('UserRole')->insert(['userId' => $id, 'roleId' => $role->id]);
+            $adminId = (string) Str::uuid();
+            DB::transaction(function () use ($data, $role, $adminId): void {
+                DB::table('User')->insert(['id' => $adminId, 'email' => strtolower($data['email']), 'name' => $data['name'] ?? null, 'phone' => $data['phone'] ?? null, 'passwordHash' => password_hash($data['password'], PASSWORD_BCRYPT), 'emailVerifiedAt' => now(), 'createdAt' => now(), 'updatedAt' => now()]);
+                DB::table('UserRole')->insert(['userId' => $adminId, 'roleId' => $role->id]);
             });
+            $this->audit('CREATE', 'User', $adminId, 'admin-users', ['role' => $roleName]);
             return redirect()->route('admin.module', $module)->with('status', 'Administrator created.');
         }
         $payload = $this->validatedPayload($request, $module, $definition['table']);
         if ($definition['table'] === 'GlobalSetting') {
             abort_unless(isset($payload['key']), 422, 'A setting key is required');
             DB::table($definition['table'])->updateOrInsert(['key' => $payload['key']], ['value' => $payload['value'] ?? null, 'updatedAt' => now()]);
+            $this->audit('UPSERT', $definition['table'], (string) $payload['key'], $module, ['fields' => ['value']]);
             return redirect()->route('admin.module', $module)->with('status', $definition['title'].' saved.');
         }
         $id = (string) Str::uuid();
@@ -103,6 +105,7 @@ class AdminModuleController
         }
         $this->setTimestamps($payload, true, $definition['table']);
         DB::table($definition['table'])->insert($payload);
+        $this->audit('CREATE', $definition['table'], $id, $module, ['fields' => array_values(array_diff(array_keys($payload), ['passwordHash', 'passwordEncrypted', 'value']))]);
 
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record created.');
     }
@@ -136,10 +139,12 @@ class AdminModuleController
             } else {
                 $record->update(['value' => $payload['value'] ?? null, 'updatedAt' => now()]);
             }
+            $this->audit('UPDATE', $definition['table'], $id, $module, ['fields' => ['key', 'value']]);
             return redirect()->route('admin.module', $module)->with('status', $definition['title'].' updated.');
         }
         $this->setTimestamps($payload, false, $definition['table']);
         $record->update($payload);
+        $this->audit('UPDATE', $definition['table'], $id, $module, ['fields' => array_values(array_diff(array_keys($payload), ['passwordHash', 'passwordEncrypted']))]);
 
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record updated.');
     }
@@ -159,6 +164,7 @@ class AdminModuleController
                 DB::table('personal_access_tokens')->where('tokenable_type', \App\Models\User::class)->where('tokenable_id', $id)->delete();
                 DB::table('User')->where('id', $id)->delete();
             });
+            $this->audit('DELETE', 'User', $id, $module);
             return redirect()->route('admin.module', $module)->with('status', 'Administrator removed.');
         }
         if (in_array($module, ['feature-manager', 'notifications', 'offers-campaigns'], true) && Schema::hasColumn($definition['table'], 'active')) {
@@ -166,6 +172,7 @@ class AdminModuleController
         } else {
             $query->delete();
         }
+        $this->audit('DELETE', $definition['table'], $id, $module);
 
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record removed.');
     }
@@ -283,5 +290,18 @@ class AdminModuleController
         $ciphertext = openssl_encrypt($value, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
         abort_unless($ciphertext !== false, 500, 'Credential encryption failed');
         return base64_encode($iv).'.'.base64_encode($tag).'.'.base64_encode($ciphertext);
+    }
+
+    private function audit(string $action, string $entity, string $entityId, string $module, array $metadata = []): void
+    {
+        DB::table('AuditLog')->insert([
+            'id' => (string) Str::uuid(),
+            'userId' => auth()->id(),
+            'action' => $action,
+            'entity' => $entity,
+            'entityId' => $entityId,
+            'metadata' => json_encode(['module' => $module, ...$metadata], JSON_UNESCAPED_SLASHES),
+            'createdAt' => now(),
+        ]);
     }
 }
