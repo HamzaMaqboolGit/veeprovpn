@@ -10,20 +10,22 @@ use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\EmailController;
 use App\Http\Middleware\VeeproDatabaseAvailable;
 
+Route::get('/v1/health', fn () => response()->json([
+    'status' => 'ok',
+    'service' => 'veepro-laravel',
+    'timestamp' => now()->toISOString(),
+]));
+
+Route::get('/v1/health/database', function () {
+    try {
+        DB::select('SELECT 1');
+        return response()->json(['status' => 'ok']);
+    } catch (Throwable) {
+        return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
+    }
+});
+
 Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
-    Route::get('/health', fn () => response()->json([
-        'status' => 'ok',
-        'service' => 'veepro-laravel',
-        'timestamp' => now()->toISOString(),
-    ]));
-    Route::get('/health/database', function () {
-        try {
-            DB::select('SELECT 1');
-            return response()->json(['status' => 'ok']);
-        } catch (Throwable) {
-            return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
-        }
-    });
     Route::middleware(VeeproDatabaseAvailable::class)->group(function (): void {
         Route::post('/auth/register', [AuthController::class, 'register']);
         Route::post('/auth/login', [AuthController::class, 'login']);
