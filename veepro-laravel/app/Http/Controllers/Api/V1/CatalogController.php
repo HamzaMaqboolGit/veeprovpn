@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Models\Package;
@@ -60,6 +61,10 @@ class CatalogController
 
     public function locations(): JsonResponse
     {
+        $userId = Auth::guard('sanctum')->user()?->id;
+        $favoriteIds = $userId === null
+            ? []
+            : DB::table('FavoriteLocation')->where('userId', $userId)->pluck('locationId')->flip()->all();
         $locations = DB::table('Location as location')
             ->join('Country as country', 'country.id', '=', 'location.countryId')
             ->leftJoin('Region as region', 'region.id', '=', 'location.regionId')
@@ -70,7 +75,10 @@ class CatalogController
                 'location.id', 'location.name', 'location.city', 'location.code',
                 'location.countryId', 'location.regionId', 'country.code as countryCode',
                 'country.name as countryName', 'country.flag', 'region.name as regionName',
-            ]);
+            ])->map(function ($location) use ($favoriteIds) {
+                $location->isFavorite = isset($favoriteIds[$location->id]);
+                return $location;
+            });
         return response()->json($locations);
     }
 
