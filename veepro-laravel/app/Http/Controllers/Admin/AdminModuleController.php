@@ -16,7 +16,7 @@ class AdminModuleController
     /** Only these fields can be written from the Blade admin surface. */
     private const EDITABLE = [
         'users' => ['email', 'name', 'phone', 'password'],
-        'admin-users' => ['email', 'name', 'phone', 'password'],
+        'admin-users' => ['email', 'name', 'phone', 'password', 'roleName'],
         'locations' => ['name', 'slug', 'countryId', 'regionId', 'enabled'],
         'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
         'packages' => ['name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'active'],
@@ -75,6 +75,18 @@ class AdminModuleController
     {
         abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
         $definition = self::MODULES[$module];
+        if ($module === 'admin-users') {
+            $data = $request->validate(['email' => ['required', 'email', 'max:191'], 'name' => ['nullable', 'string', 'max:191'], 'phone' => ['nullable', 'string', 'max:191'], 'password' => ['required', 'string', 'min:8', 'max:255'], 'roleName' => ['nullable', 'in:ADMIN,SUPER_ADMIN,admin,super_admin']]);
+            $roleName = strtoupper((string) ($data['roleName'] ?? 'ADMIN'));
+            $role = DB::table('Role')->where('name', $roleName)->first();
+            abort_unless($role, 422, "Role {$roleName} is not configured");
+            DB::transaction(function () use ($data, $role): void {
+                $id = (string) Str::uuid();
+                DB::table('User')->insert(['id' => $id, 'email' => strtolower($data['email']), 'name' => $data['name'] ?? null, 'phone' => $data['phone'] ?? null, 'passwordHash' => password_hash($data['password'], PASSWORD_BCRYPT), 'emailVerifiedAt' => now(), 'createdAt' => now(), 'updatedAt' => now()]);
+                DB::table('UserRole')->insert(['userId' => $id, 'roleId' => $role->id]);
+            });
+            return redirect()->route('admin.module', $module)->with('status', 'Administrator created.');
+        }
         $payload = $this->validatedPayload($request, $module, $definition['table']);
         if ($definition['table'] === 'GlobalSetting') {
             abort_unless(isset($payload['key']), 422, 'A setting key is required');
@@ -96,6 +108,21 @@ class AdminModuleController
         $record = $this->recordQuery($definition['table'], $id);
         abort_unless($record->exists(), 404);
         $payload = $this->validatedPayload($request, $module, $definition['table'], true);
+        if ($module === 'admin-users') {
+            $roleName = $request->filled('roleName') ? strtoupper((string) $request->input('roleName')) : null;
+            abort_unless($roleName === null || in_array($roleName, ['ADMIN', 'SUPER_ADMIN'], true), 422, 'Administrator role is invalid');
+            if ($roleName !== null) {
+                $isSuper = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->where('role.name', 'SUPER_ADMIN')->exists();
+                if ($isSuper && $roleName === 'ADMIN' && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('role.name', 'SUPER_ADMIN')->count() <= 1) abort(422, 'The last super administrator cannot be demoted');
+                $role = DB::table('Role')->where('name', $roleName)->first();
+                abort_unless($role, 422, "Role {$roleName} is not configured");
+                DB::transaction(function () use ($id, $role): void {
+                    DB::table('UserRole')->where('userId', $id)->delete();
+                    DB::table('UserRole')->insert(['userId' => $id, 'roleId' => $role->id]);
+                });
+            }
+            unset($payload['roleName']);
+        }
         if ($definition['table'] === 'GlobalSetting') {
             if (isset($payload['key']) && $payload['key'] !== $id) {
                 DB::table($definition['table'])->where('key', $id)->delete();
@@ -117,6 +144,17 @@ class AdminModuleController
         $definition = self::MODULES[$module];
         $query = $this->recordQuery($definition['table'], $id);
         abort_unless($query->exists(), 404);
+        if ($module === 'admin-users') {
+            $roles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->pluck('role.name')->map(fn ($name): string => strtoupper((string) $name));
+            abort_unless($roles->intersect(['ADMIN', 'SUPER_ADMIN'])->isNotEmpty(), 404, 'Administrator not found');
+            if ($roles->contains('SUPER_ADMIN') && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('role.name', 'SUPER_ADMIN')->count() <= 1) abort(422, 'The last super administrator cannot be deleted');
+            DB::transaction(function () use ($id): void {
+                DB::table('UserRole')->where('userId', $id)->delete();
+                DB::table('personal_access_tokens')->where('tokenable_type', \App\Models\User::class)->where('tokenable_id', $id)->delete();
+                DB::table('User')->where('id', $id)->delete();
+            });
+            return redirect()->route('admin.module', $module)->with('status', 'Administrator removed.');
+        }
         if (in_array($module, ['feature-manager', 'notifications', 'offers-campaigns'], true) && Schema::hasColumn($definition['table'], 'active')) {
             $query->update(['active' => false, ...($this->hasColumn($definition['table'], 'updatedAt') ? ['updatedAt' => now()] : [])]);
         } else {
