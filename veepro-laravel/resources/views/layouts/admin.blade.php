@@ -11,8 +11,10 @@
     <aside class="admin-sidebar">
         <div class="admin-brand"><span class="shield">V</span><div><strong>VEEPRO</strong><small>Administration</small></div></div>
         <nav class="admin-nav">
+            @php($currentModule = request()->route('module'))
             @foreach(['Dashboard', 'Users', 'Locations', 'Proxy Servers', 'Packages', 'Feature Manager', 'Payments', 'Subscriptions', 'Usage & Analytics', 'Notifications', 'Support Tickets', 'Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings', 'Database & Infrastructure', 'Backups & Restore', 'System Health', 'Admin Users', 'Roles & Permissions', 'Audit Logs', 'Offers & Campaigns', 'Coupon Codes', 'User Feedback'] as $item)
-                <a href="{{ $item === 'Dashboard' ? route('admin.dashboard') : route('admin.module', ['module' => \Illuminate\Support\Str::slug($item)]) }}" class="{{ $item === 'Dashboard' ? 'active' : '' }}">{{ $item }}</a>
+                @php($isActive = $item === 'Dashboard' ? request()->routeIs('admin.dashboard') : $currentModule === \Illuminate\Support\Str::slug($item))
+                <a href="{{ $item === 'Dashboard' ? route('admin.dashboard') : route('admin.module', ['module' => \Illuminate\Support\Str::slug($item)]) }}" class="{{ $isActive ? 'active' : '' }}" @if($isActive) aria-current="page" @endif>{{ $item }}</a>
             @endforeach
         </nav>
         <form method="post" action="{{ route('admin.logout') }}" class="admin-logout">@csrf<button type="submit">Sign out</button></form>
