@@ -47,7 +47,7 @@ class AdminModuleController
         $editing = null;
 
         try {
-            $query = DB::table($definition['table']);
+            $query = $this->moduleQuery($module, $definition['table']);
             if ($search !== '') {
                 $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
                 $query->where(function ($builder) use ($columns, $search): void {
@@ -59,7 +59,7 @@ class AdminModuleController
             $total = $query->count();
             $rows = $query->offset(($page - 1) * $perPage)->limit($perPage)->get();
             if ($columns === []) $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
-            if ($request->filled('edit')) $editing = $this->recordQuery($definition['table'], (string) $request->query('edit'))->first();
+            if ($request->filled('edit')) $editing = $this->recordQuery($definition['table'], (string) $request->query('edit'), $module === 'admin-users')->first();
         } catch (\Throwable) {
             $rows = collect();
         }
@@ -105,7 +105,7 @@ class AdminModuleController
     {
         abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
         $definition = self::MODULES[$module];
-        $record = $this->recordQuery($definition['table'], $id);
+        $record = $this->recordQuery($definition['table'], $id, $module === 'admin-users');
         abort_unless($record->exists(), 404);
         $payload = $this->validatedPayload($request, $module, $definition['table'], true);
         if ($module === 'admin-users') {
@@ -142,7 +142,7 @@ class AdminModuleController
     {
         abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
         $definition = self::MODULES[$module];
-        $query = $this->recordQuery($definition['table'], $id);
+        $query = $this->recordQuery($definition['table'], $id, $module === 'admin-users');
         abort_unless($query->exists(), 404);
         if ($module === 'admin-users') {
             $roles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->pluck('role.name')->map(fn ($name): string => strtoupper((string) $name));
@@ -210,9 +210,34 @@ class AdminModuleController
         return Schema::hasColumn($table, $column);
     }
 
-    private function recordQuery(string $table, string $id)
+    private function recordQuery(string $table, string $id, bool $adminOnly = false)
     {
-        return DB::table($table)->where($table === 'GlobalSetting' ? 'key' : 'id', $id);
+        $query = DB::table($table)->where($table === 'GlobalSetting' ? 'key' : 'id', $id);
+        if ($adminOnly && $table === 'User') {
+            $query->whereExists(function ($roles) use ($id): void {
+                $roles->selectRaw('1')
+                    ->from('UserRole as admin_link')
+                    ->join('Role as admin_role', 'admin_role.id', '=', 'admin_link.roleId')
+                    ->whereColumn('admin_link.userId', 'User.id')
+                    ->whereIn('admin_role.name', ['ADMIN', 'SUPER_ADMIN']);
+            });
+        }
+        return $query;
+    }
+
+    private function moduleQuery(string $module, string $table)
+    {
+        $query = DB::table($table);
+        if ($module === 'admin-users') {
+            $query->whereExists(function ($roles): void {
+                $roles->selectRaw('1')
+                    ->from('UserRole as admin_link')
+                    ->join('Role as admin_role', 'admin_role.id', '=', 'admin_link.roleId')
+                    ->whereColumn('admin_link.userId', 'User.id')
+                    ->whereIn('admin_role.name', ['ADMIN', 'SUPER_ADMIN']);
+            });
+        }
+        return $query;
     }
 
     private function encryptCredential(string $value): string
