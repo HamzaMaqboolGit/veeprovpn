@@ -178,6 +178,31 @@ class AdminModuleController
         return redirect()->route('admin.module', 'subscriptions')->with('status', 'Subscription cancellation updated.');
     }
 
+    public function changeSubscription(Request $request, string $id)
+    {
+        $data = $request->validate(['packageSlug' => ['required', 'string'], 'billingCycle' => ['required', 'in:monthly,yearly']]);
+        $subscription = DB::table('Subscription')->where('id', $id)->first();
+        $package = DB::table('Package')->where('slug', $data['packageSlug'])->where('active', true)->first();
+        $secret = $this->stripeSecret();
+        abort_unless($subscription && $package && $subscription->stripeSubscriptionId && $secret, 422, 'Subscription or target Stripe configuration is unavailable.');
+        $price = $data['billingCycle'] === 'yearly' ? $package->stripeYearlyPriceId : $package->stripeMonthlyPriceId;
+        abort_unless($price, 422, 'The target package has no configured Stripe price for this billing cycle.');
+        try {
+            $stripe = new StripeClient($secret);
+            $remote = $stripe->subscriptions->retrieve($subscription->stripeSubscriptionId);
+            $item = $remote->items->data[0] ?? null;
+            abort_unless($item, 422, 'Stripe subscription has no billable item.');
+            $stripe->subscriptions->update($subscription->stripeSubscriptionId, ['items' => [['id' => $item->id, 'price' => $price]], 'proration_behavior' => 'create_prorations']);
+        } catch (\Throwable) {
+            return redirect()->route('admin.module', 'subscriptions')->withErrors(['subscription' => 'Stripe rejected the subscription change.']);
+        }
+        DB::transaction(function () use ($id, $subscription, $package, $data): void {
+            DB::table('Subscription')->where('id', $id)->update(['packageId' => $package->id, 'billingCycle' => $data['billingCycle'], 'status' => 'ACTIVE', 'canceledAt' => null]);
+            DB::table('SubscriptionHistory')->insert(['id' => (string) Str::uuid(), 'subscriptionId' => $id, 'status' => 'ACTIVE', 'metadata' => json_encode(['packageId' => $package->id, 'billingCycle' => $data['billingCycle'], 'previousPackageId' => $subscription->packageId], JSON_UNESCAPED_SLASHES), 'createdAt' => now()]);
+        });
+        return redirect()->route('admin.module', 'subscriptions')->with('status', 'Subscription package updated.');
+    }
+
     public function resumeSubscription(string $id)
     {
         $subscription = DB::table('Subscription')->where('id', $id)->first();
