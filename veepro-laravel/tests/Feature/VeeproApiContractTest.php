@@ -179,6 +179,10 @@ class VeeproApiContractTest extends TestCase
 
         $webhookRoute = collect(Route::getRoutes()->getRoutes())
             ->first(fn ($route) => $route->uri() === 'api/v1/payments/stripe/webhook' && in_array('POST', $route->methods(), true));
+        $apiRouteCount = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_starts_with($route->uri(), 'api/v1/'))
+            ->count();
+        $this->assertSame(162, $apiRouteCount, 'The documented Laravel API route surface has drifted.');
         $this->assertNotNull($webhookRoute);
         $this->assertContains(
             \App\Http\Middleware\VeeproDatabaseAvailable::class,
