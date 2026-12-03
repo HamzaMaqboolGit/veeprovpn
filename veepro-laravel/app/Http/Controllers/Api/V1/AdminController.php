@@ -27,7 +27,7 @@ class AdminController
         'users' => ['email', 'name', 'phone'], 'admin-users' => ['email', 'name', 'phone'],
     ];
 
-    public function index(string $resource)
+    public function index(Request $request, string $resource)
     {
         abort_unless(isset(self::TABLES[$resource]), 404);
         if ($resource === 'subscriptions') {
@@ -40,7 +40,15 @@ class AdminController
         $table = self::TABLES[$resource];
         $query = DB::table($table);
         if ($resource === 'admin-users') $query->whereIn('id', fn ($q) => $q->select('userId')->from('UserRole'));
-        if (in_array($resource, ['users', 'admin-users'], true)) return $query->limit(500)->get(['id', 'email', 'name', 'phone', 'emailVerifiedAt', 'createdAt', 'updatedAt']);
+        if (in_array($resource, ['users', 'admin-users'], true)) {
+            $search = trim((string) $request->query('search', ''));
+            if ($search !== '') $query->where(fn ($builder) => $builder->where('email', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%"));
+            $page = max(1, (int) $request->query('page', 1));
+            $limit = min(100, max(1, (int) $request->query('limit', 25)));
+            $total = (clone $query)->count();
+            $items = $query->orderByDesc('createdAt')->offset(($page - 1) * $limit)->limit($limit)->get(['id', 'email', 'name', 'phone', 'emailVerifiedAt', 'createdAt', 'updatedAt']);
+            return response()->json(['items' => $items, 'page' => $page, 'limit' => $limit, 'total' => $total, 'pages' => (int) ceil($total / $limit)]);
+        }
         if ($resource === 'proxy-servers') return $query->orderBy('name')->limit(500)->get(['id', 'identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'capacity', 'enabled', 'maintenance', 'locationId']);
         return $query->limit(500)->get();
     }
