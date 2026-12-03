@@ -14,7 +14,10 @@ return new class extends Migration
     public function up(): void
     {
         if (! Schema::hasTable('GlobalSetting')) {
-            throw new RuntimeException('Existing VEEPRO schema was not found; import the provided SQL only for a fresh installation.');
+            // Empty installs can create Laravel's support tables first. The
+            // VEEPRO schema is still required before the application is used;
+            // `veepro:db-check` reports that state explicitly.
+            return;
         }
 
         DB::select('SELECT 1');

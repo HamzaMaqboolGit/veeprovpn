@@ -11,20 +11,22 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('personal_access_tokens', function (Blueprint $table) {
-            $table->id();
-            // Legacy VEEPRO User.id is a string, so do not use Laravel's
-            // default unsigned-bigint morph column here.
-            $table->string('tokenable_type');
-            $table->string('tokenable_id', 191);
-            $table->index(['tokenable_type', 'tokenable_id']);
-            $table->text('name');
-            $table->string('token', 64)->unique();
-            $table->text('abilities')->nullable();
-            $table->timestamp('last_used_at')->nullable();
-            $table->timestamp('expires_at')->nullable()->index();
-            $table->timestamps();
-        });
+        if (! Schema::hasTable('personal_access_tokens')) {
+            Schema::create('personal_access_tokens', function (Blueprint $table) {
+                $table->id();
+                // Legacy VEEPRO User.id is a string, so do not use Laravel's
+                // default unsigned-bigint morph column here.
+                $table->string('tokenable_type');
+                $table->string('tokenable_id', 191);
+                $table->index(['tokenable_type', 'tokenable_id']);
+                $table->text('name');
+                $table->string('token', 64)->unique();
+                $table->text('abilities')->nullable();
+                $table->timestamp('last_used_at')->nullable();
+                $table->timestamp('expires_at')->nullable()->index();
+                $table->timestamps();
+            });
+        }
     }
 
     /**
