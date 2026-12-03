@@ -31,5 +31,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/module/{module}', [AdminModuleController::class, 'store'])->name('module.store');
     Route::put('/module/{module}/{id}', [AdminModuleController::class, 'update'])->name('module.update');
     Route::delete('/module/{module}/{id}', [AdminModuleController::class, 'destroy'])->name('module.destroy');
+    Route::post('/module/roles-permissions/{id}/permissions', [AdminModuleController::class, 'saveRolePermissions'])->name('module.permissions');
     Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
 });

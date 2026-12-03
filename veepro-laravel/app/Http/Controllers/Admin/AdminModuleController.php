@@ -88,6 +88,8 @@ class AdminModuleController
         $total = null;
         $columns = [];
         $editing = null;
+        $permissions = collect();
+        $assignedPermissionIds = [];
 
         try {
             $query = $this->moduleQuery($module, $definition['table']);
@@ -103,15 +105,35 @@ class AdminModuleController
             $rows = $query->offset(($page - 1) * $perPage)->limit($perPage)->get();
             if ($columns === []) $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
             if ($request->filled('edit')) $editing = $this->recordQuery($definition['table'], (string) $request->query('edit'), $module === 'admin-users')->first();
+            if ($module === 'roles-permissions') {
+                $permissions = DB::table('Permission')->orderBy('name')->get(['id', 'name']);
+                $roleId = (string) $request->query('permissions', '');
+                if ($roleId !== '') $assignedPermissionIds = DB::table('RolePermission')->where('roleId', $roleId)->pluck('permissionId')->all();
+            }
         } catch (\Throwable) {
             $rows = collect();
         }
 
-        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing') + [
+        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds') + [
             'title' => $definition['title'],
             'table' => $definition['table'],
             'editableFields' => self::EDITABLE[$module] ?? [],
         ]);
+    }
+
+    public function saveRolePermissions(Request $request, string $id)
+    {
+        $role = DB::table('Role')->where('id', $id)->first();
+        abort_unless($role, 404);
+        abort_if(strtoupper((string) $role->name) === 'SUPER_ADMIN', 422, 'The super administrator role has implicit full access');
+        $data = $request->validate(['permissionIds' => ['nullable', 'array'], 'permissionIds.*' => ['string', 'exists:Permission,id']]);
+        DB::transaction(function () use ($id, $data): void {
+            DB::table('RolePermission')->where('roleId', $id)->delete();
+            $ids = array_values(array_unique($data['permissionIds'] ?? []));
+            if ($ids !== []) DB::table('RolePermission')->insert(array_map(fn (string $permissionId): array => ['roleId' => $id, 'permissionId' => $permissionId], $ids));
+        });
+        $this->audit('UPDATE_PERMISSIONS', 'Role', $id, 'roles-permissions', ['permissionCount' => count($data['permissionIds'] ?? [])]);
+        return redirect()->route('admin.module', ['module' => 'roles-permissions', 'permissions' => $id])->with('status', 'Role permissions updated.');
     }
 
     public function store(Request $request, string $module)
