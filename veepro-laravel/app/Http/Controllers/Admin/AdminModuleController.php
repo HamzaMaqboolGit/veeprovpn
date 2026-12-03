@@ -4,11 +4,34 @@ namespace App\Http\Controllers\Admin;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class AdminModuleController
 {
     private const MODULES = [
         'users' => ['title' => 'Users', 'table' => 'User'], 'locations' => ['title' => 'Locations', 'table' => 'Location'], 'proxy-servers' => ['title' => 'Proxy Servers', 'table' => 'ProxyServer'], 'packages' => ['title' => 'Packages', 'table' => 'Package'], 'feature-manager' => ['title' => 'Feature Manager', 'table' => 'Feature'], 'payments' => ['title' => 'Payments', 'table' => 'Payment'], 'subscriptions' => ['title' => 'Subscriptions', 'table' => 'Subscription'], 'usage-analytics' => ['title' => 'Usage & Analytics', 'table' => 'BandwidthUsage'], 'notifications' => ['title' => 'Notifications', 'table' => 'Notification'], 'support-tickets' => ['title' => 'Support Tickets', 'table' => 'SupportTicket'], 'email-templates' => ['title' => 'Email Templates', 'table' => 'EmailTemplate'], 'admin-users' => ['title' => 'Admin Users', 'table' => 'User'], 'roles-permissions' => ['title' => 'Roles & Permissions', 'table' => 'Role'], 'audit-logs' => ['title' => 'Audit Logs', 'table' => 'AuditLog'], 'offers-campaigns' => ['title' => 'Offers & Campaigns', 'table' => 'Campaign'], 'coupon-codes' => ['title' => 'Coupon Codes', 'table' => 'Coupon'], 'user-feedback' => ['title' => 'User Feedback', 'table' => 'Feedback'], 'integrations' => ['title' => 'Integrations', 'table' => 'GlobalSetting'], 'general-settings' => ['title' => 'General Settings', 'table' => 'GlobalSetting'], 'appearance' => ['title' => 'Appearance', 'table' => 'AppearanceSetting'], 'vpn-settings' => ['title' => 'VPN Settings', 'table' => 'GlobalSetting'], 'email-smtp' => ['title' => 'Email & SMTP', 'table' => 'GlobalSetting'], 'system-health' => ['title' => 'System Health', 'table' => 'GlobalSetting'], 'database-infrastructure' => ['title' => 'Database & Infrastructure', 'table' => 'GlobalSetting'], 'backups-restore' => ['title' => 'Backups & Restore', 'table' => 'GlobalSetting'],
+    ];
+
+    /** Only these fields can be written from the Blade admin surface. */
+    private const EDITABLE = [
+        'users' => ['email', 'name', 'phone', 'password'],
+        'admin-users' => ['email', 'name', 'phone', 'password'],
+        'locations' => ['name', 'slug', 'countryId', 'regionId', 'active'],
+        'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
+        'packages' => ['name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'active'],
+        'feature-manager' => ['key', 'name', 'enabled'],
+        'notifications' => ['title', 'body', 'campaignId', 'couponCode', 'ctaLabel', 'targetAudience', 'expiresAt', 'scheduledAt'],
+        'support-tickets' => ['customerEmail', 'subject', 'category', 'priority', 'status', 'assignedAdminId'],
+        'email-templates' => ['name', 'subject', 'category', 'trigger', 'variables', 'htmlContent', 'textContent', 'enabled'],
+        'roles-permissions' => ['name'],
+        'offers-campaigns' => ['internalName', 'publicTitle', 'subtitle', 'description', 'imageUrl', 'ctaLabel', 'packageId', 'couponCode', 'placement', 'trigger', 'audience', 'startsAt', 'endsAt', 'timezone', 'frequency', 'cooldownMinutes', 'dismissible', 'countdownEnabled', 'priority', 'active'],
+        'coupon-codes' => ['name', 'code', 'discountType', 'discountValue', 'currency', 'startsAt', 'expiresAt', 'maxRedemptions', 'maxPerCustomer', 'firstTimeOnly', 'duration', 'active'],
+        'integrations' => ['key', 'value'],
+        'general-settings' => ['key', 'value'],
+        'appearance' => ['name', 'tokens', 'published'],
+        'vpn-settings' => ['key', 'value'],
+        'email-smtp' => ['key', 'value'],
     ];
 
     public function show(Request $request, string $module)
@@ -21,6 +44,7 @@ class AdminModuleController
         $rows = collect();
         $total = null;
         $columns = [];
+        $editing = null;
 
         try {
             $query = DB::table($definition['table']);
@@ -35,13 +59,132 @@ class AdminModuleController
             $total = $query->count();
             $rows = $query->offset(($page - 1) * $perPage)->limit($perPage)->get();
             if ($columns === []) $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
+            if ($request->filled('edit')) $editing = $this->recordQuery($definition['table'], (string) $request->query('edit'))->first();
         } catch (\Throwable) {
             $rows = collect();
         }
 
-        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows') + [
+        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing') + [
             'title' => $definition['title'],
             'table' => $definition['table'],
+            'editableFields' => self::EDITABLE[$module] ?? [],
         ]);
+    }
+
+    public function store(Request $request, string $module)
+    {
+        abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
+        $definition = self::MODULES[$module];
+        $payload = $this->validatedPayload($request, $module, $definition['table']);
+        if ($definition['table'] === 'GlobalSetting') {
+            abort_unless(isset($payload['key']), 422, 'A setting key is required');
+            DB::table($definition['table'])->updateOrInsert(['key' => $payload['key']], ['value' => $payload['value'] ?? null, 'updatedAt' => now()]);
+            return redirect()->route('admin.module', $module)->with('status', $definition['title'].' saved.');
+        }
+        $id = (string) Str::uuid();
+        $payload['id'] = $id;
+        $this->setTimestamps($payload, true, $definition['table']);
+        DB::table($definition['table'])->insert($payload);
+
+        return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record created.');
+    }
+
+    public function update(Request $request, string $module, string $id)
+    {
+        abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
+        $definition = self::MODULES[$module];
+        $record = $this->recordQuery($definition['table'], $id);
+        abort_unless($record->exists(), 404);
+        $payload = $this->validatedPayload($request, $module, $definition['table'], true);
+        if ($definition['table'] === 'GlobalSetting') {
+            if (isset($payload['key']) && $payload['key'] !== $id) {
+                DB::table($definition['table'])->where('key', $id)->delete();
+                DB::table($definition['table'])->updateOrInsert(['key' => $payload['key']], ['value' => $payload['value'] ?? null, 'updatedAt' => now()]);
+            } else {
+                $record->update(['value' => $payload['value'] ?? null, 'updatedAt' => now()]);
+            }
+            return redirect()->route('admin.module', $module)->with('status', $definition['title'].' updated.');
+        }
+        $this->setTimestamps($payload, false, $definition['table']);
+        $record->update($payload);
+
+        return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record updated.');
+    }
+
+    public function destroy(string $module, string $id)
+    {
+        abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
+        $definition = self::MODULES[$module];
+        $query = $this->recordQuery($definition['table'], $id);
+        abort_unless($query->exists(), 404);
+        if (in_array($module, ['feature-manager', 'notifications', 'offers-campaigns'], true) && Schema::hasColumn($definition['table'], 'active')) {
+            $query->update(['active' => false, ...($this->hasColumn($definition['table'], 'updatedAt') ? ['updatedAt' => now()] : [])]);
+        } else {
+            $query->delete();
+        }
+
+        return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record removed.');
+    }
+
+    private function validatedPayload(Request $request, string $module, string $table, bool $updating = false): array
+    {
+        $fields = self::EDITABLE[$module];
+        $rules = [];
+        foreach ($fields as $field) {
+            $rules[$field] = in_array($field, ['email', 'name', 'key', 'value', 'subject', 'title'], true) && !$updating ? ['required', 'string', 'max:10000'] : ['nullable'];
+        }
+        if (in_array($module, ['users', 'admin-users'], true)) $rules['email'] = ['required', 'email', 'max:191'];
+        if (in_array($module, ['users', 'admin-users'], true)) $rules['password'] = [$updating ? 'nullable' : 'required', 'string', 'min:8', 'max:255'];
+        $data = $request->validate($rules);
+        $columns = Schema::getColumnListing($table);
+        $payload = [];
+        foreach ($fields as $field) {
+            if (!array_key_exists($field, $data) || !in_array($field, $columns, true)) continue;
+            if ($field === 'password') {
+                if ($data[$field] !== null && $data[$field] !== '') $payload['passwordHash'] = password_hash((string) $data[$field], PASSWORD_BCRYPT);
+                continue;
+            }
+            $value = $data[$field];
+            if (is_array($value)) $value = json_encode($value, JSON_UNESCAPED_SLASHES);
+            if ($module === 'integrations' || $module === 'general-settings' || $module === 'appearance' || $module === 'vpn-settings' || $module === 'email-smtp') {
+                if ($field === 'value' && preg_match('/secret|password|token|credential|apikey|privatekey/i', (string) ($data['key'] ?? ''))) {
+                    $value = $this->encryptCredential((string) $value);
+                }
+                if ($field === 'value') $value = json_encode($value, JSON_UNESCAPED_SLASHES);
+            }
+            $payload[$field] = $value;
+        }
+        if ($module === 'proxy-servers' && array_key_exists('password', $data)) {
+            unset($payload['password']);
+            if ((string) $data['password'] !== '') $payload['passwordEncrypted'] = $this->encryptCredential((string) $data['password']);
+        }
+        return $payload;
+    }
+
+    private function setTimestamps(array &$payload, bool $creating, string $table): void
+    {
+        if ($creating && $this->hasColumn($table, 'createdAt')) $payload['createdAt'] = now();
+        if ($this->hasColumn($table, 'updatedAt')) $payload['updatedAt'] = now();
+    }
+
+    private function hasColumn(string $table, string $column): bool
+    {
+        return Schema::hasColumn($table, $column);
+    }
+
+    private function recordQuery(string $table, string $id)
+    {
+        return DB::table($table)->where($table === 'GlobalSetting' ? 'key' : 'id', $id);
+    }
+
+    private function encryptCredential(string $value): string
+    {
+        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        abort_unless($secret !== '', 422, 'PROXY_CREDENTIALS_KEY is required to store credentials');
+        $iv = random_bytes(12);
+        $tag = '';
+        $ciphertext = openssl_encrypt($value, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
+        abort_unless($ciphertext !== false, 500, 'Credential encryption failed');
+        return base64_encode($iv).'.'.base64_encode($tag).'.'.base64_encode($ciphertext);
     }
 }

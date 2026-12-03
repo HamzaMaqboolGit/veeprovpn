@@ -1,14 +1,41 @@
 @extends('layouts.admin', ['heading' => $title, 'title' => 'VEEPRO — '.$title])
 @section('content')
 <section class="resource-page">
-    <div class="toolbar"><div><h2>{{ $title }}</h2><p>Live records from the legacy <code>{{ $table }}</code> MySQL table. Sensitive values are masked.</p></div><a class="secondary" href="{{ route('admin.module', ['module' => $module]) }}">Refresh</a></div>
+    <div class="toolbar"><div><h2>{{ $title }}</h2><p>Live records from the legacy <code>{{ $table }}</code> MySQL table. Sensitive values are masked.</p></div><div class="toolbar-actions"><a class="secondary" href="{{ route('admin.module', ['module' => $module]) }}">Refresh</a>@if(count($editableFields))<a class="primary" href="#record-form">{{ $editing ? 'Edit record' : 'Create record' }}</a>@endif</div></div>
+    @if(session('status'))<div class="admin-notice success" role="status"><span>{{ session('status') }}</span></div>@endif
+    @if($errors->any())<div class="admin-notice error" role="alert"><span>{{ $errors->first() }}</span></div>@endif
+    @if(count($editableFields))
+    <form id="record-form" class="admin-card module-form" method="post" action="{{ $editing ? route('admin.module.update', [$module, $editing->id ?? $editing->key]) : route('admin.module.store', $module) }}">
+        @csrf
+        @if($editing) @method('PUT') @endif
+        <div class="toolbar"><h3>{{ $editing ? 'Edit record' : 'Create record' }}</h3>@if($editing)<a class="secondary" href="{{ route('admin.module', $module) }}">Cancel</a>@endif</div>
+        <div class="form-grid">
+            @foreach($editableFields as $field)
+                @php($fieldValue = old($field, $editing->{$field} ?? ''))
+                @php($isSecret = preg_match('/password|secret|token|credential/i', $field))
+                <label><span>{{ Illuminate\Support\Str::headline($field) }}</span>
+                    @if($field === 'password')
+                        <input type="password" name="{{ $field }}" value="" autocomplete="new-password" {{ $editing ? '' : 'required' }}>
+                    @elseif(in_array($field, ['description', 'body', 'htmlContent', 'textContent', 'value', 'tokens'], true))
+                        <textarea name="{{ $field }}" rows="3" {{ !$editing && in_array($field, ['value'], true) ? 'required' : '' }}>{{ $isSecret ? '' : $fieldValue }}</textarea>
+                    @elseif(in_array($field, ['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly'], true))
+                        <input type="hidden" name="{{ $field }}" value="0"><input type="checkbox" name="{{ $field }}" value="1" @checked(filter_var($fieldValue, FILTER_VALIDATE_BOOLEAN))>
+                    @else
+                        <input type="text" name="{{ $field }}" value="{{ $isSecret ? '' : $fieldValue }}" {{ in_array($field, ['email', 'name', 'key'], true) && !$editing ? 'required' : '' }}>
+                    @endif
+                </label>
+            @endforeach
+        </div>
+        <div class="toolbar-actions"><button class="primary" type="submit">{{ $editing ? 'Save changes' : 'Create record' }}</button></div>
+    </form>
+    @endif
     <form class="table-toolbar" method="get" action="{{ route('admin.module', ['module' => $module]) }}">
         <input class="search" type="search" name="search" value="{{ $search }}" placeholder="Search this module…" aria-label="Search {{ $title }}">
         <button class="primary" type="submit">Search</button>
         @if($search !== '')<a class="secondary" href="{{ route('admin.module', ['module' => $module]) }}">Clear</a>@endif
     </form>
-    <div class="admin-card table-card"><div class="admin-table-wrap"><table class="admin-table"><thead><tr>@forelse($columns as $column)<th>{{ $column }}</th>@empty<th>Records</th>@endforelse</tr></thead><tbody>
-        @forelse($rows as $row)<tr>@foreach($columns as $column)@php($value = $row->{$column} ?? null)@php($sensitive = preg_match('/password|secret|token|credential|private.?key|hash/i', $column))<td>{{ $sensitive && $value !== null ? '••••••••' : (is_scalar($value) || $value === null ? (string) ($value ?? '—') : json_encode($value)) }}</td>@endforeach</tr>@empty<tr><td colspan="{{ max(1, count($columns)) }}">No records found in this module.</td></tr>@endforelse
+    <div class="admin-card table-card"><div class="admin-table-wrap"><table class="admin-table"><thead><tr>@forelse($columns as $column)<th>{{ $column }}</th>@empty<th>Records</th>@endforelse @if(count($editableFields))<th>Actions</th>@endif</tr></thead><tbody>
+        @forelse($rows as $row)<tr>@foreach($columns as $column)@php($value = $row->{$column} ?? null)@php($sensitive = preg_match('/password|secret|token|credential|private.?key|hash/i', $column))<td>{{ $sensitive && $value !== null ? '••••••••' : (is_scalar($value) || $value === null ? (string) ($value ?? '—') : json_encode($value)) }}</td>@endforeach @if(count($editableFields)) @php($rowKey = $row->id ?? $row->key)<td class="row-actions"><a class="secondary" href="{{ route('admin.module', [$module, 'edit' => $rowKey]) }}#record-form">Edit</a><form method="post" action="{{ route('admin.module.destroy', [$module, $rowKey]) }}" onsubmit="return confirm('Remove this record?');" class="inline-form">@csrf @method('DELETE')<button class="danger" type="submit">Remove</button></form></td>@endif</tr>@empty<tr><td colspan="{{ max(1, count($columns) + (count($editableFields) ? 1 : 0)) }}">No records found in this module.</td></tr>@endforelse
     </tbody></table></div></div>
     @if($total !== null && $total > $perPage)<div class="toolbar"><small>Showing {{ (($page - 1) * $perPage) + 1 }}–{{ min($page * $perPage, $total) }} of {{ $total }}</small><div class="toolbar-actions">@if($page > 1)<a class="secondary" href="{{ route('admin.module', ['module' => $module, 'page' => $page - 1, 'search' => $search]) }}">Previous</a>@endif @if($page * $perPage < $total)<a class="secondary" href="{{ route('admin.module', ['module' => $module, 'page' => $page + 1, 'search' => $search]) }}">Next</a>@endif</div></div>@endif
 </section>

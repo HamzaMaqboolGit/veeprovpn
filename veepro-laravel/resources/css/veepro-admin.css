@@ -2588,6 +2588,34 @@ a,
 .module-form {
   margin-top: 0;
 }
+.module-form .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.module-form label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.module-form label > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.module-form input,
+.module-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.inline-form { display: inline; }
+.row-actions { white-space: nowrap; }
+.row-actions .secondary,
+.row-actions .danger { margin: 2px; }
+@media (max-width: 760px) {
+  .module-form .form-grid { grid-template-columns: 1fr; }
+}
 .error-state {
   color: #b4232f;
   border-color: #f2b8b8;
