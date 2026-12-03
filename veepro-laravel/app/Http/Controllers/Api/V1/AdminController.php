@@ -249,6 +249,7 @@ class AdminController
     public function store(Request $request, string $resource)
     {
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404);
+        if ($resource === 'coupons') return $this->createCoupon($request);
         if ($resource === 'roles') {
             $data = $request->validate(['name' => ['required', 'string', 'max:191']]);
             $name = trim($data['name']);
@@ -304,6 +305,7 @@ class AdminController
     public function update(Request $request, string $resource, string $id)
     {
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404); abort_unless(DB::table(self::TABLES[$resource])->where('id', $id)->exists(), 404);
+        if ($resource === 'coupons') return $this->updateCoupon($request, $id);
         if ($resource === 'roles') {
             $role = DB::table('Role')->where('id', $id)->first();
             abort_unless($role, 404);
@@ -513,5 +515,60 @@ class AdminController
         return match ($resource) {
             'features' => ['enabled' => true], 'notifications' => ['targetAudience' => 'EVERYONE', 'createdAt' => now()], 'campaigns' => ['ctaLabel' => 'View offer', 'placement' => 'BANNER_AND_POPUP', 'trigger' => 'LAUNCH', 'audience' => 'EVERYONE', 'timezone' => 'UTC', 'frequency' => 'ONCE_PER_CAMPAIGN', 'cooldownMinutes' => 0, 'dismissible' => true, 'countdownEnabled' => false, 'priority' => 0, 'active' => false, 'bannerEnabled' => true, 'autoPopupEnabled' => true, 'bannerClickAction' => 'OPEN_POPUP_TEMPLATE'], 'popup-templates' => ['configuration' => '{}', 'active' => true], 'coupons' => ['discountType' => 'PERCENTAGE', 'currency' => 'USD', 'maxPerCustomer' => 1, 'firstTimeOnly' => false, 'duration' => 'ONCE', 'active' => true], 'support-tickets' => ['ticketNumber' => 'TKT-'.now()->format('YmdHis').'-'.strtoupper(Str::random(5)), 'category' => 'general', 'priority' => 'normal', 'status' => 'OPEN'], 'email-templates' => ['category' => 'account', 'trigger' => 'MANUAL', 'enabled' => true, 'isSystem' => false], 'proxy-servers' => ['enabled' => true, 'maintenance' => false], default => []
         };
+    }
+
+    private function createCoupon(Request $request)
+    {
+        $data = $this->validatedCoupon($request);
+        $stripeCouponId = null;
+        $stripePromotionCodeId = null;
+        $secret = $this->stripeSecret();
+        if ($secret) {
+            try {
+                $stripe = new StripeClient($secret);
+                $remote = $data['discountType'] === 'FIXED'
+                    ? $stripe->coupons->create(['name' => $data['name'], 'amount_off' => (int) round($data['discountValue'] * 100), 'currency' => strtolower($data['currency']), 'duration' => $data['duration'] === 'REPEATING' ? 'repeating' : 'once'])
+                    : $stripe->coupons->create(['name' => $data['name'], 'percent_off' => $data['discountValue'], 'duration' => $data['duration'] === 'REPEATING' ? 'repeating' : 'once']);
+                $promotion = $stripe->promotionCodes->create(['promotion' => ['type' => 'coupon', 'coupon' => $remote->id], 'code' => $data['code'], 'active' => $data['active']]);
+                $stripeCouponId = $remote->id;
+                $stripePromotionCodeId = $promotion->id;
+            } catch (\Throwable) {
+                return response()->json(['message' => 'Stripe rejected the coupon configuration; no local coupon was created'], 422);
+            }
+        }
+        $id = (string) Str::uuid();
+        DB::table('Coupon')->insert(array_merge($data, ['id' => $id, 'stripeCouponId' => $stripeCouponId, 'stripePromotionCodeId' => $stripePromotionCodeId, 'createdAt' => now(), 'updatedAt' => now()]));
+        return response()->json(DB::table('Coupon')->where('id', $id)->first(), 201);
+    }
+
+    private function updateCoupon(Request $request, string $id)
+    {
+        $existing = DB::table('Coupon')->where('id', $id)->first();
+        abort_unless($existing, 404);
+        $data = $this->validatedCoupon($request);
+        if ($request->has('active') && $existing->stripePromotionCodeId && ($secret = $this->stripeSecret())) {
+            try { (new StripeClient($secret))->promotionCodes->update($existing->stripePromotionCodeId, ['active' => $data['active']]); }
+            catch (\Throwable) { return response()->json(['message' => 'Stripe rejected the coupon activation change; coupon unchanged'], 422); }
+        }
+        DB::table('Coupon')->where('id', $id)->update(array_merge($data, ['updatedAt' => now()]));
+        return response()->json(DB::table('Coupon')->where('id', $id)->first());
+    }
+
+    private function validatedCoupon(Request $request): array
+    {
+        $input = $request->validate(['name' => ['required', 'string', 'max:191'], 'code' => ['required', 'string', 'min:2', 'max:191'], 'discountType' => ['nullable', 'in:PERCENTAGE,FIXED'], 'discountValue' => ['required', 'numeric', 'gt:0'], 'currency' => ['nullable', 'string', 'size:3'], 'packageIds' => ['nullable', 'array'], 'packageIds.*' => ['string'], 'billingCycles' => ['nullable', 'array'], 'billingCycles.*' => ['in:monthly,yearly'], 'startsAt' => ['required', 'date'], 'expiresAt' => ['nullable', 'date'], 'maxRedemptions' => ['nullable', 'integer', 'min:1'], 'maxPerCustomer' => ['nullable', 'integer', 'min:1'], 'firstTimeOnly' => ['boolean'], 'duration' => ['nullable', 'in:ONCE,REPEATING'], 'active' => ['boolean']]);
+        $value = (float) $input['discountValue'];
+        $type = $input['discountType'] ?? 'PERCENTAGE';
+        abort_if($type === 'PERCENTAGE' && $value > 100, 422, 'Percentage discount cannot exceed 100');
+        abort_if($type === 'FIXED' && !preg_match('/^[A-Z]{3}$/i', (string) ($input['currency'] ?? 'USD')), 422, 'Fixed discounts require a valid currency code');
+        $startsAt = now()->parse($input['startsAt']);
+        $expiresAt = !empty($input['expiresAt']) ? now()->parse($input['expiresAt']) : null;
+        abort_if($expiresAt && $expiresAt->lte($startsAt), 422, 'Coupon expiration must be after its start date');
+        return ['name' => trim($input['name']), 'code' => strtoupper(trim($input['code'])), 'discountType' => $type, 'discountValue' => $value, 'currency' => strtoupper($input['currency'] ?? 'USD'), 'packageIds' => isset($input['packageIds']) ? json_encode(array_values(array_unique($input['packageIds']))) : null, 'billingCycles' => isset($input['billingCycles']) ? json_encode(array_values(array_unique($input['billingCycles']))) : null, 'startsAt' => $startsAt, 'expiresAt' => $expiresAt, 'maxRedemptions' => $input['maxRedemptions'] ?? null, 'maxPerCustomer' => $input['maxPerCustomer'] ?? 1, 'firstTimeOnly' => (bool) ($input['firstTimeOnly'] ?? false), 'duration' => $input['duration'] ?? 'ONCE', 'active' => (bool) ($input['active'] ?? true)];
+    }
+
+    private function stripeSecret(): ?string
+    {
+        return env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
     }
 }
