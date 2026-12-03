@@ -17,7 +17,7 @@ class AdminModuleController
     private const EDITABLE = [
         'users' => ['email', 'name', 'phone', 'password'],
         'admin-users' => ['email', 'name', 'phone', 'password'],
-        'locations' => ['name', 'slug', 'countryId', 'regionId', 'active'],
+        'locations' => ['name', 'slug', 'countryId', 'regionId', 'enabled'],
         'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
         'packages' => ['name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'active'],
         'feature-manager' => ['key', 'name', 'enabled'],
@@ -141,7 +141,7 @@ class AdminModuleController
         foreach ($fields as $field) {
             if (!array_key_exists($field, $data) || !in_array($field, $columns, true)) continue;
             if ($field === 'password') {
-                if ($data[$field] !== null && $data[$field] !== '') $payload['passwordHash'] = password_hash((string) $data[$field], PASSWORD_BCRYPT);
+                if ($module !== 'proxy-servers' && $data[$field] !== null && $data[$field] !== '') $payload['passwordHash'] = password_hash((string) $data[$field], PASSWORD_BCRYPT);
                 continue;
             }
             $value = $data[$field];
