@@ -90,6 +90,7 @@ class AdminModuleController
         $editing = null;
         $permissions = collect();
         $assignedPermissionIds = [];
+        $ticketMessages = collect();
 
         try {
             $query = $this->moduleQuery($module, $definition['table']);
@@ -110,11 +111,14 @@ class AdminModuleController
                 $roleId = (string) $request->query('permissions', '');
                 if ($roleId !== '') $assignedPermissionIds = DB::table('RolePermission')->where('roleId', $roleId)->pluck('permissionId')->all();
             }
+            if ($module === 'support-tickets' && $request->filled('ticket')) {
+                $ticketMessages = DB::table('TicketMessage')->where('ticketId', (string) $request->query('ticket'))->orderBy('createdAt')->get();
+            }
         } catch (\Throwable) {
             $rows = collect();
         }
 
-        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds') + [
+        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages') + [
             'title' => $definition['title'],
             'table' => $definition['table'],
             'editableFields' => self::EDITABLE[$module] ?? [],
@@ -134,6 +138,16 @@ class AdminModuleController
         });
         $this->audit('UPDATE_PERMISSIONS', 'Role', $id, 'roles-permissions', ['permissionCount' => count($data['permissionIds'] ?? [])]);
         return redirect()->route('admin.module', ['module' => 'roles-permissions', 'permissions' => $id])->with('status', 'Role permissions updated.');
+    }
+
+    public function addTicketMessage(Request $request, string $id)
+    {
+        abort_unless(DB::table('SupportTicket')->where('id', $id)->exists(), 404);
+        $data = $request->validate(['body' => ['required', 'string', 'max:10000'], 'internal' => ['boolean']]);
+        $messageId = (string) Str::uuid();
+        DB::table('TicketMessage')->insert(['id' => $messageId, 'ticketId' => $id, 'authorEmail' => (string) auth()->user()->email, 'body' => $data['body'], 'internal' => (bool) ($data['internal'] ?? false), 'createdAt' => now()]);
+        $this->audit('CREATE', 'TicketMessage', $messageId, 'support-tickets', ['ticketId' => $id]);
+        return redirect()->route('admin.module', ['module' => 'support-tickets', 'ticket' => $id])->with('status', 'Support reply added.');
     }
 
     public function store(Request $request, string $module)
