@@ -30,6 +30,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::post('/auth/guest', [AuthController::class, 'guest']);
         Route::post('/auth/refresh', [AuthController::class, 'refresh']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+        Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
         Route::get('/packages', [CatalogController::class, 'packages']);
         Route::get('/countries', [CatalogController::class, 'countries']);
         Route::get('/regions', [CatalogController::class, 'regions']);

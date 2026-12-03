@@ -7,7 +7,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Stripe\StripeClient;
+use App\Models\User;
 
 class AuthController
 {
@@ -41,6 +45,56 @@ class AuthController
     {
         $data = $request->validate(['sessionToken' => ['required', 'string', 'min:32']]);
         return response()->json($this->auth->logout($data['sessionToken']));
+    }
+
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate(['email' => ['required', 'email']]);
+        $user = DB::table('User')->where('email', strtolower($data['email']))->first();
+
+        // Always return the same response so this endpoint cannot enumerate
+        // registered accounts. The legacy PasswordResetToken table is used;
+        // no Laravel lowercase auth table is created or consulted.
+        if ($user) {
+            $rawToken = Str::random(64);
+            DB::table('PasswordResetToken')->where('userId', $user->id)->whereNull('usedAt')->update(['usedAt' => now()]);
+            DB::table('PasswordResetToken')->insert([
+                'id' => (string) Str::uuid(),
+                'userId' => $user->id,
+                'tokenHash' => hash('sha256', $rawToken),
+                'expiresAt' => now()->addHour(),
+            ]);
+
+            try {
+                Mail::raw("Use this one-time VEEPRO password reset token within one hour:\n\n{$rawToken}", function ($message) use ($user): void {
+                    $message->to($user->email)->subject('Reset your VEEPRO password');
+                });
+            } catch (\Throwable $exception) {
+                Log::warning('VEEPRO password reset delivery failed', ['mailer_error' => get_class($exception)]);
+            }
+        }
+
+        return response()->json(['message' => 'If that email is registered, password reset instructions have been sent.']);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string', 'size:64'],
+            'password' => ['required', 'string', 'min:12', 'max:255', 'confirmed'],
+        ]);
+        $reset = DB::table('PasswordResetToken')->where('tokenHash', hash('sha256', $data['token']))->whereNull('usedAt')->where('expiresAt', '>', now())->first();
+        if (! $reset) return response()->json(['message' => 'The password reset token is invalid or expired.'], 422);
+
+        DB::transaction(function () use ($data, $reset): void {
+            DB::table('User')->where('id', $reset->userId)->update(['passwordHash' => Hash::make($data['password']), 'updatedAt' => now()]);
+            DB::table('PasswordResetToken')->where('id', $reset->id)->update(['usedAt' => now()]);
+            DB::table('Session')->where('userId', $reset->userId)->whereNull('revokedAt')->update(['revokedAt' => now()]);
+            DB::table('RefreshToken')->where('userId', $reset->userId)->whereNull('revokedAt')->update(['revokedAt' => now()]);
+            DB::table('personal_access_tokens')->where('tokenable_type', User::class)->where('tokenable_id', $reset->userId)->delete();
+        });
+
+        return response()->json(['ok' => true]);
     }
 
     public function me(Request $request): JsonResponse
