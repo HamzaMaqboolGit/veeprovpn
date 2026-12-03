@@ -4,7 +4,7 @@
 
 1. Point the Hostinger document root at `veepro-laravel/public`.
 2. Copy `.env.example` to `.env` outside the public directory.
-3. Set `APP_KEY`, `APP_URL`, and the individual `DB_*` variables. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used.
+3. Set `APP_KEY`, `APP_URL`, `PROXY_CREDENTIALS_KEY`, and the individual `DB_*` variables. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used. Keep `PROXY_CREDENTIALS_KEY` stable after any credentials have been encrypted.
 4. Run `composer install --no-dev --optimize-autoloader`.
 5. Run the additive Laravel migrations with `php artisan migrate --force`; these create only Laravel infrastructure tables (`sessions`, cache/jobs, and Sanctum tokens).
 6. Run `php artisan veepro:db-check --json` and require a real `SELECT 1` result before enabling traffic.
