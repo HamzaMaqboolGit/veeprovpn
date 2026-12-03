@@ -92,7 +92,8 @@ class VeeproAuthService
         }
         DB::table('Session')->where('id', $session->id)->update(['revokedAt' => now()]);
         $user = DB::table('User')->where('id', $session->userId)->first();
-        return $this->issue($user->id, $user->email, false);
+        $guestId = DB::table('GuestAccount')->where('userId', $user->id)->value('id');
+        return $this->issue($user->id, $user->email, (bool) $guestId, $guestId);
     }
 
     public function logout(string $sessionToken): array

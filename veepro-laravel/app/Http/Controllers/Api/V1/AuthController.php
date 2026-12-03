@@ -105,8 +105,11 @@ class AuthController
     {
         $data = $request->validate(['currentPassword' => ['nullable', 'string'], 'newPassword' => ['required', 'string', 'min:12']]);
         $user = $request->user();
+        $isGuest = DB::table('GuestAccount')->where('userId', $user->id)->exists();
+        if (!$user->passwordHash && !$isGuest) return response()->json(['message' => 'Current password is incorrect'], 422);
         if ($user->passwordHash && !Hash::check((string) ($data['currentPassword'] ?? ''), $user->passwordHash)) return response()->json(['message' => 'Current password is incorrect'], 422);
         DB::table('User')->where('id', $user->id)->update(['passwordHash' => Hash::make($data['newPassword']), 'updatedAt' => now()]);
+        DB::table('Session')->where('userId', $user->id)->whereNull('revokedAt')->update(['revokedAt' => now()]);
         return response()->json(['ok' => true]);
     }
 
