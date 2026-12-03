@@ -96,11 +96,16 @@ class AdminModuleController
         $diagnostics = null;
         $backups = [];
         $campaignAnalytics = null;
+        $sort = (string) $request->query('sort', 'createdAt');
+        $direction = strtolower((string) $request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $sortColumn = 'id';
 
         try {
             $query = $this->moduleQuery($module, $definition['table']);
+            $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
+            $sortColumn = in_array($sort, $columns, true) ? $sort : (in_array('createdAt', $columns, true) ? 'createdAt' : ($columns[0] ?? 'id'));
+            $query->orderBy($sortColumn, $direction);
             if ($search !== '') {
-                $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
                 $query->where(function ($builder) use ($columns, $search): void {
                     foreach (array_slice($columns, 0, 12) as $column) {
                         $builder->orWhere($column, 'like', '%'.$search.'%');
@@ -109,7 +114,6 @@ class AdminModuleController
             }
             $total = $query->count();
             $rows = $query->offset(($page - 1) * $perPage)->limit($perPage)->get();
-            if ($columns === []) $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
             if ($request->filled('edit')) $editing = $this->recordQuery($definition['table'], (string) $request->query('edit'), $module === 'admin-users')->first();
             if ($module === 'roles-permissions') {
                 $permissions = DB::table('Permission')->orderBy('name')->get(['id', 'name']);
@@ -158,7 +162,7 @@ class AdminModuleController
             $rows = collect();
         }
 
-        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages', 'diagnostics', 'backups', 'campaignAnalytics') + [
+        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages', 'diagnostics', 'backups', 'campaignAnalytics', 'sortColumn', 'direction') + [
             'title' => $definition['title'],
             'table' => $definition['table'],
             'editableFields' => self::EDITABLE[$module] ?? [],
