@@ -7,12 +7,13 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Models\Package;
 
 class CatalogController
 {
     public function packages(Request $request): JsonResponse
     {
-        $query = DB::table('Package')->when($request->query('includeArchived') !== 'true', fn ($builder) => $builder->where('active', true))->orderBy('displayOrder');
+        $query = Package::query()->when($request->query('includeArchived') !== 'true', fn ($builder) => $builder->where('active', true))->orderBy('displayOrder');
         if ($search = trim((string) $request->query('search'))) {
             $query->where(function ($builder) use ($search): void {
                 $builder->where('name', 'like', "%{$search}%")
@@ -23,7 +24,19 @@ class CatalogController
         $limit = min(250, max(1, (int) $request->query('limit', 250)));
         $page = max(1, (int) $request->query('page', 1));
         $total = (clone $query)->count();
-        $items = $query->offset(($page - 1) * $limit)->limit($limit)->get();
+        $items = $query->with(['features', 'locations', 'servers'])->offset(($page - 1) * $limit)->limit($limit)->get()->map(function (Package $package): array {
+            $record = $package->toArray();
+            $record['features'] = $package->features->where('enabled', true)->map(fn ($feature): array => [
+                'feature' => ['key' => $feature->key, 'name' => $feature->name],
+            ])->values()->all();
+            $record['locations'] = $package->locations->map(fn ($location): array => [
+                'location' => ['id' => $location->id, 'name' => $location->name, 'city' => $location->city, 'code' => $location->code],
+            ])->values()->all();
+            $record['servers'] = $package->servers->map(fn ($server): array => [
+                'server' => ['id' => $server->id, 'name' => $server->name, 'hostname' => $server->hostname, 'port' => $server->port, 'protocol' => $server->protocol],
+            ])->values()->all();
+            return $record;
+        });
         return response()->json($request->hasAny(['search', 'limit', 'page']) ? [
             'items' => $items,
             'page' => $page,

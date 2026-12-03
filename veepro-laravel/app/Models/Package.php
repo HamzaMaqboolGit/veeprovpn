@@ -21,5 +21,6 @@ class Package extends VeeproModel
 
     public function features() { return $this->belongsToMany(Feature::class, 'PackageFeature', 'packageId', 'featureId'); }
     public function locations() { return $this->belongsToMany(Location::class, 'PackageLocation', 'packageId', 'locationId'); }
+    public function servers() { return $this->belongsToMany(ProxyServer::class, 'PackageServer', 'packageId', 'serverId'); }
     public function subscriptions() { return $this->hasMany(Subscription::class, 'packageId', 'id'); }
 }
