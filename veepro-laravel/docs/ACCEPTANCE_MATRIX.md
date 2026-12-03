@@ -4,8 +4,8 @@ This matrix is intentionally evidence-based. A local build is not treated as pro
 
 | Gate | Evidence in this workspace | Status |
 |---|---|---|
-| Laravel application boots | `php artisan test`, root feature test | Passed locally |
-| Production assets compile | `npm run build` | Passed locally |
+| Laravel application boots | `php artisan test`, root feature test | Passed locally: 13 tests / 274 assertions |
+| Production assets compile | `npm run build`, committed `public/build/` manifest and files | Passed locally; PHP-only deployment artifact is committed |
 | API route parity foundation | `php artisan route:list --path=api/v1`, `VeeproApiContractTest` | 161 routes present; legacy route assertions pass; Stripe webhook is database-guarded |
 | Legacy SQL preserved | `database/sql/VEEPRO-database-schema.sql`, original Prisma schema inventory | Exact 53-model/53-table match; no missing or extra legacy tables |
 | Non-destructive existing-DB migration | `2026_12_03_000000_verify_veepro_compatibility.php` | Additive only |
@@ -18,7 +18,7 @@ This matrix is intentionally evidence-based. A local build is not treated as pro
 | SMTP delivery | `EmailController`, encrypted DB settings | Code present; real SMTP test pending |
 | Campaigns/notifications | Config/admin controllers and campaign event storage | Code present; live acceptance pending |
 | Proxy authorization/connection | Legacy source currently returns `SETUP_REQUIRED` without provider authorization | Provider contract and real connection still required |
-| Hostinger PHP deployment | `docs/DEPLOYMENT.md` | Procedure documented; not executed |
+| Hostinger PHP deployment | `docs/DEPLOYMENT.md`, `VeeproDeploymentArtifactTest` | Public entrypoint, rewrite rules, and compiled assets verified locally; Hostinger cutover not executed |
 
 ## Required production evidence before cutover
 
