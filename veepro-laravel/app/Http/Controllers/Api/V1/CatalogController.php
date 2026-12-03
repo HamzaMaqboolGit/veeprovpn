@@ -39,7 +39,7 @@ class CatalogController
             ])->values()->all();
             return $record;
         });
-        return response()->json($request->hasAny(['search', 'limit', 'page']) ? [
+        return response()->json($request->hasAny(['search', 'limit', 'page', 'includeArchived']) ? [
             'items' => $items,
             'page' => $page,
             'limit' => $limit,
