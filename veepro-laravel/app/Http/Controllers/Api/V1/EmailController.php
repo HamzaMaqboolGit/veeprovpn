@@ -74,8 +74,25 @@ class EmailController
 
     private function smtpSettings(): array
     {
-        $rows = DB::table('GlobalSetting')->where('key', 'like', 'Email & SMTP.%')->get(['key', 'value']); $values = [];
-        foreach ($rows as $row) { $key = substr((string) $row->key, strlen('Email & SMTP.')); $decoded = json_decode((string) $row->value, true); $values[$key] = json_last_error() === JSON_ERROR_NONE ? $decoded : $row->value; }
+        // Existing installations use the namespaced keys; the Laravel Blade
+        // module writes the same settings as bare keys. Read both formats so
+        // an administrator's saved SMTP configuration is actually applied.
+        $bareKeys = ['smtpHost', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpEncryption', 'smtpSenderEmail', 'smtpSenderName', 'connectionTimeout'];
+        $rows = DB::table('GlobalSetting')
+            ->where(function ($query) use ($bareKeys): void {
+                $query->where('key', 'like', 'Email & SMTP.%')->orWhereIn('key', $bareKeys);
+            })
+            ->orderByRaw("CASE WHEN `key` LIKE 'Email & SMTP.%' THEN 0 ELSE 1 END")
+            ->get(['key', 'value']);
+        $values = [];
+        foreach ($rows as $row) {
+            $rawKey = (string) $row->key;
+            $key = str_starts_with($rawKey, 'Email & SMTP.') ? substr($rawKey, strlen('Email & SMTP.')) : $rawKey;
+            $decoded = json_decode((string) $row->value, true);
+            if (! array_key_exists($key, $values)) {
+                $values[$key] = json_last_error() === JSON_ERROR_NONE ? $decoded : $row->value;
+            }
+        }
         return $values;
     }
 
