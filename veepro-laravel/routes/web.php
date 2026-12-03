@@ -8,14 +8,19 @@ use App\Http\Controllers\Admin\AdminModuleController;
 
 Route::get('/', function () {
     $storeUrl = null;
+    $packages = collect();
     try {
         $storeUrl = DB::table('GlobalSetting')->where('key', 'chromeWebStoreUrl')->value('value');
         $decoded = json_decode((string) $storeUrl, true);
         $storeUrl = is_string($decoded) ? $decoded : $storeUrl;
+        $packages = DB::table('Package')
+            ->where('active', true)
+            ->orderBy('displayOrder')
+            ->get(['id', 'name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'popular']);
     } catch (Throwable) {
         // Keep the landing page available while the database is unavailable.
     }
-    return view('welcome', ['storeUrl' => $storeUrl]);
+    return view('welcome', ['storeUrl' => $storeUrl, 'packages' => $packages]);
 });
 
 Route::get('/admin/login', [AdminAuthController::class, 'showLogin'])->name('admin.login');
