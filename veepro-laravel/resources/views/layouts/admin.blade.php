@@ -20,9 +20,30 @@
         <form method="post" action="{{ route('admin.logout') }}" class="admin-logout">@csrf<button type="submit">Sign out</button></form>
     </aside>
     <main class="admin-main">
-        <header class="admin-topbar"><div><span class="admin-kicker">VEEPRO VPN</span><h1>{{ $heading ?? 'Dashboard' }}</h1></div><span class="admin-status">Production-compatible Laravel backend</span></header>
+        <header class="admin-topbar"><div><span class="admin-kicker">VEEPRO VPN</span><h1>{{ $heading ?? 'Dashboard' }}</h1></div><div class="admin-topbar-actions"><button type="button" class="admin-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to dark mode">☾ <span>Dark mode</span></button><span class="admin-status">Production-compatible Laravel backend</span></div></header>
         @yield('content')
     </main>
 </div>
+<script>
+(() => {
+    const shell = document.querySelector('.admin-shell');
+    const toggle = document.querySelector('[data-theme-toggle]');
+    if (!shell || !toggle) return;
+    const storageKey = 'veepro-admin-theme';
+    const apply = (dark) => {
+        shell.classList.toggle('dark-mode', dark);
+        toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
+        toggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+        toggle.innerHTML = dark ? '☀ <span>Light mode</span>' : '☾ <span>Dark mode</span>';
+    };
+    const saved = window.localStorage.getItem(storageKey);
+    apply(saved === 'dark' || (saved === null && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    toggle.addEventListener('click', () => {
+        const dark = !shell.classList.contains('dark-mode');
+        window.localStorage.setItem(storageKey, dark ? 'dark' : 'light');
+        apply(dark);
+    });
+})();
+</script>
 </body>
 </html>
