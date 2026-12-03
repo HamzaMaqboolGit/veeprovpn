@@ -12,7 +12,12 @@
         <div class="form-grid">
             @foreach($editableFields as $field)
                 @php($fieldValue = old($field, $editing->{$field} ?? ''))
-                @php($isSecret = preg_match('/password|secret|token|credential/i', $field))
+                @php($settingKey = (string) ($editing->key ?? ''))
+                @php($isSecret = preg_match('/password|secret|token|credential|apikey|privatekey/i', $field) || ($field === 'value' && preg_match('/password|secret|token|credential|apikey|privatekey/i', $settingKey)))
+                @if($field === 'value' && !$isSecret && is_string($fieldValue))
+                    @php($decodedFieldValue = json_decode($fieldValue, true))
+                    @php($fieldValue = json_last_error() === JSON_ERROR_NONE ? (is_scalar($decodedFieldValue) || $decodedFieldValue === null ? (string) $decodedFieldValue : json_encode($decodedFieldValue, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) : $fieldValue)
+                @endif
                 <label><span>{{ Illuminate\Support\Str::headline($field) }}</span>
                     @if($field === 'password')
                         <input type="password" name="{{ $field }}" value="" autocomplete="new-password" {{ $editing ? '' : 'required' }}>
@@ -35,7 +40,7 @@
         @if($search !== '')<a class="secondary" href="{{ route('admin.module', ['module' => $module]) }}">Clear</a>@endif
     </form>
     <div class="admin-card table-card"><div class="admin-table-wrap"><table class="admin-table"><thead><tr>@forelse($columns as $column)<th>{{ $column }}</th>@empty<th>Records</th>@endforelse @if(count($editableFields))<th>Actions</th>@endif</tr></thead><tbody>
-        @forelse($rows as $row)<tr>@foreach($columns as $column)@php($value = $row->{$column} ?? null)@php($sensitive = preg_match('/password|secret|token|credential|private.?key|hash/i', $column))<td>{{ $sensitive && $value !== null ? '••••••••' : (is_scalar($value) || $value === null ? (string) ($value ?? '—') : json_encode($value)) }}</td>@endforeach @if(count($editableFields)) @php($rowKey = $row->id ?? $row->key)<td class="row-actions"><a class="secondary" href="{{ route('admin.module', [$module, 'edit' => $rowKey]) }}#record-form">Edit</a><form method="post" action="{{ route('admin.module.destroy', [$module, $rowKey]) }}" onsubmit="return confirm('Remove this record?');" class="inline-form">@csrf @method('DELETE')<button class="danger" type="submit">Remove</button></form></td>@endif</tr>@empty<tr><td colspan="{{ max(1, count($columns) + (count($editableFields) ? 1 : 0)) }}">No records found in this module.</td></tr>@endforelse
+        @forelse($rows as $row)<tr>@foreach($columns as $column)@php($value = $row->{$column} ?? null)@php($settingRowKey = (string) ($row->key ?? ''))@php($sensitive = preg_match('/password|secret|token|credential|private.?key|apikey|hash/i', $column) || ($table === 'GlobalSetting' && $column === 'value' && preg_match('/password|secret|token|credential|apikey|privatekey/i', $settingRowKey)))<td>{{ $sensitive && $value !== null ? '••••••••' : (is_scalar($value) || $value === null ? (string) ($value ?? '—') : json_encode($value)) }}</td>@endforeach @if(count($editableFields)) @php($rowKey = $row->id ?? $row->key)<td class="row-actions"><a class="secondary" href="{{ route('admin.module', [$module, 'edit' => $rowKey]) }}#record-form">Edit</a><form method="post" action="{{ route('admin.module.destroy', [$module, $rowKey]) }}" onsubmit="return confirm('Remove this record?');" class="inline-form">@csrf @method('DELETE')<button class="danger" type="submit">Remove</button></form></td>@endif</tr>@empty<tr><td colspan="{{ max(1, count($columns) + (count($editableFields) ? 1 : 0)) }}">No records found in this module.</td></tr>@endforelse
     </tbody></table></div></div>
     @if($total !== null && $total > $perPage)<div class="toolbar"><small>Showing {{ (($page - 1) * $perPage) + 1 }}–{{ min($page * $perPage, $total) }} of {{ $total }}</small><div class="toolbar-actions">@if($page > 1)<a class="secondary" href="{{ route('admin.module', ['module' => $module, 'page' => $page - 1, 'search' => $search]) }}">Previous</a>@endif @if($page * $perPage < $total)<a class="secondary" href="{{ route('admin.module', ['module' => $module, 'page' => $page + 1, 'search' => $search]) }}">Next</a>@endif</div></div>@endif
 </section>
