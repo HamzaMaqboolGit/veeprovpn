@@ -17,7 +17,7 @@ class AdminModuleController
     private const EDITABLE = [
         'users' => ['email', 'name', 'phone', 'password'],
         'admin-users' => ['email', 'name', 'phone', 'password', 'roleName'],
-        'locations' => ['name', 'slug', 'countryId', 'regionId', 'enabled'],
+        'locations' => ['name', 'city', 'code', 'countryId', 'regionId', 'enabled', 'displayOrder'],
         'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
         'packages' => ['name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'active'],
         'feature-manager' => ['key', 'name', 'enabled'],
@@ -95,6 +95,12 @@ class AdminModuleController
         }
         $id = (string) Str::uuid();
         $payload['id'] = $id;
+        if ($module === 'support-tickets') {
+            $payload['ticketNumber'] = 'TKT-'.now()->format('YmdHis').'-'.strtoupper(Str::random(5));
+            $payload['category'] ??= 'general';
+            $payload['priority'] ??= 'normal';
+            $payload['status'] ??= 'OPEN';
+        }
         $this->setTimestamps($payload, true, $definition['table']);
         DB::table($definition['table'])->insert($payload);
 
@@ -168,8 +174,36 @@ class AdminModuleController
     {
         $fields = self::EDITABLE[$module];
         $rules = [];
+        $requiredOnCreate = [
+            'users' => ['email', 'password'],
+            'admin-users' => ['email', 'password'],
+            'locations' => ['name', 'city', 'code', 'countryId', 'regionId'],
+            'proxy-servers' => ['identifier', 'name', 'hostname', 'port', 'protocol', 'locationId'],
+            'packages' => ['name', 'slug', 'monthlyPrice', 'yearlyPrice'],
+            'feature-manager' => ['key', 'name'],
+            'notifications' => ['title', 'body'],
+            'support-tickets' => ['customerEmail', 'subject'],
+            'email-templates' => ['name', 'subject', 'htmlContent', 'textContent'],
+            'roles-permissions' => ['name'],
+            'offers-campaigns' => ['internalName', 'publicTitle', 'description', 'startsAt'],
+            'coupon-codes' => ['name', 'code', 'discountValue', 'startsAt'],
+            'appearance' => ['tokens'],
+            'integrations' => ['key', 'value'],
+            'general-settings' => ['key', 'value'],
+            'vpn-settings' => ['key', 'value'],
+            'email-smtp' => ['key', 'value'],
+        ][$module] ?? [];
         foreach ($fields as $field) {
-            $rules[$field] = in_array($field, ['email', 'name', 'key', 'value', 'subject', 'title'], true) && !$updating ? ['required', 'string', 'max:10000'] : ['nullable'];
+            $rules[$field] = (!$updating && in_array($field, $requiredOnCreate, true)) ? ['required'] : ['nullable'];
+        }
+        foreach (['port', 'capacity', 'displayOrder', 'monthlyPrice', 'yearlyPrice', 'bandwidthBytes', 'deviceLimit', 'discountValue', 'maxRedemptions', 'maxPerCustomer', 'cooldownMinutes', 'priority'] as $field) {
+            if (isset($rules[$field])) $rules[$field][] = 'numeric';
+        }
+        foreach (['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'published'] as $field) {
+            if (isset($rules[$field])) $rules[$field][] = 'boolean';
+        }
+        foreach (['email', 'customerEmail'] as $field) {
+            if (isset($rules[$field])) $rules[$field][] = 'email';
         }
         if (in_array($module, ['users', 'admin-users'], true)) $rules['email'] = ['required', 'email', 'max:191'];
         if (in_array($module, ['users', 'admin-users'], true)) $rules['password'] = [$updating ? 'nullable' : 'required', 'string', 'min:8', 'max:255'];
