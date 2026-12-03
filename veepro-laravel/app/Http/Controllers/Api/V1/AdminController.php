@@ -47,6 +47,12 @@ class AdminController
             $limit = min(100, max(1, (int) $request->query('limit', 25)));
             $total = (clone $query)->count();
             $items = $query->orderByDesc('createdAt')->offset(($page - 1) * $limit)->limit($limit)->get(['id', 'email', 'name', 'phone', 'emailVerifiedAt', 'createdAt', 'updatedAt']);
+            if ($resource === 'admin-users' && $items->isNotEmpty()) {
+                $roles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->whereIn('link.userId', $items->pluck('id'))->get(['link.userId', 'role.id', 'role.name'])->groupBy('userId');
+                $items->each(function (object $item) use ($roles): void {
+                    $item->userRoles = collect($roles->get($item->id, []))->map(fn (object $role): array => ['role' => ['id' => $role->id, 'name' => $role->name]])->values();
+                });
+            }
             return response()->json(['items' => $items, 'page' => $page, 'limit' => $limit, 'total' => $total, 'pages' => (int) ceil($total / $limit)]);
         }
         if ($resource === 'proxy-servers') return $query->orderBy('name')->limit(500)->get(['id', 'identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'capacity', 'enabled', 'maintenance', 'locationId']);
