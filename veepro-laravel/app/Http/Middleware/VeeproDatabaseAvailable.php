@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -14,10 +15,23 @@ class VeeproDatabaseAvailable
     {
         try {
             DB::select('SELECT 1 AS connection_check');
-        } catch (Throwable) {
+            return $next($request);
+        } catch (Throwable $exception) {
+            if (! $this->isDatabaseFailure($exception)) {
+                throw $exception;
+            }
+
             return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
         }
+    }
 
-        return $next($request);
+    private function isDatabaseFailure(Throwable $exception): bool
+    {
+        if ($exception instanceof QueryException || $exception instanceof \PDOException) {
+            return true;
+        }
+
+        return $exception->getPrevious() instanceof \PDOException
+            || $exception->getPrevious() instanceof QueryException;
     }
 }

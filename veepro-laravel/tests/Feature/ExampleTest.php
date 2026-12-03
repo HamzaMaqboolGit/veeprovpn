@@ -21,4 +21,12 @@ class ExampleTest extends TestCase
     {
         $this->getJson('/api/v1/health')->assertOk()->assertJsonPath('status', 'ok');
     }
+
+    public function test_database_dependent_api_returns_503_when_mysql_is_unavailable(): void
+    {
+        $this->getJson('/api/v1/packages')
+            ->assertStatus(503)
+            ->assertJsonPath('status', 'unavailable')
+            ->assertJsonPath('dependency', 'database');
+    }
 }
