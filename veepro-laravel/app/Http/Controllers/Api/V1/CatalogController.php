@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Models\Package;
+use App\Models\Location;
 
 class CatalogController
 {
@@ -73,16 +74,44 @@ class CatalogController
             ->orderBy('location.displayOrder')
             ->get([
                 'location.id', 'location.name', 'location.city', 'location.code',
-                'location.countryId', 'location.regionId', 'country.code as countryCode',
+            'location.countryId', 'location.regionId', 'country.code as countryCode',
                 'country.name as countryName', 'country.flag', 'region.name as regionName',
-            ])->map(function ($location) use ($favoriteIds) {
+        ])->map(function ($location) use ($favoriteIds) {
+            $location->healthyServerCount = DB::table('ProxyServer as server')
+                ->join('ServerHealth as health', 'health.serverId', '=', 'server.id')
+                ->where('server.locationId', $location->id)
+                ->where('server.enabled', true)
+                ->where('server.maintenance', false)
+                ->whereRaw('health.checkedAt = (select max(h2.checkedAt) from ServerHealth h2 where h2.serverId = server.id)')
+                ->whereRaw('lower(health.status) = ?', ['healthy'])
+                ->count();
                 $location->isFavorite = isset($favoriteIds[$location->id]);
                 return $location;
             });
         return response()->json($locations);
     }
 
-    public function adminLocations(): JsonResponse { return response()->json(DB::table('Location')->orderBy('displayOrder')->get()); }
+    public function adminLocations(): JsonResponse
+    {
+        $locations = Location::with(['country', 'region', 'packages'])->orderBy('displayOrder')->get();
+        return response()->json($locations->map(function (Location $location): array {
+            $serverIds = DB::table('ProxyServer')->where('locationId', $location->id)->pluck('id')->all();
+            $healthy = DB::table('ProxyServer as server')
+                ->join('ServerHealth as health', 'health.serverId', '=', 'server.id')
+                ->where('server.locationId', $location->id)
+                ->where('server.enabled', true)
+                ->where('server.maintenance', false)
+                ->whereRaw('health.checkedAt = (select max(h2.checkedAt) from ServerHealth h2 where h2.serverId = server.id)')
+                ->whereRaw('lower(health.status) = ?', ['healthy'])
+                ->exists();
+            $record = $location->toArray();
+            $record['serverIds'] = $serverIds;
+            $record['availability'] = !$location->enabled || !$location->country?->enabled
+                ? 'Disabled'
+                : ($serverIds === [] ? 'No server assigned' : ($healthy ? 'Available' : 'Offline'));
+            return $record;
+        }));
+    }
 
     public function createPackage(Request $request): JsonResponse
     {
@@ -98,7 +127,14 @@ class CatalogController
         return response()->json(DB::table('Package')->where('id', $id)->first());
     }
 
-    public function archivePackage(string $id): JsonResponse { abort_unless(DB::table('Package')->where('id', $id)->exists(), 404); DB::table('Package')->where('id', $id)->update(['active' => false]); return response()->json(['id' => $id, 'active' => false]); }
+    public function archivePackage(string $id): JsonResponse
+    {
+        abort_unless(DB::table('Package')->where('id', $id)->exists(), 404);
+        abort_if(DB::table('Subscription')->where('packageId', $id)->whereIn('status', ['ACTIVE', 'TRIALING'])->exists(), 400, 'Package is assigned to active subscriptions and cannot be deleted');
+        abort_if((string) DB::table('GlobalSetting')->where('key', 'defaultFreePackageId')->value('value') === $id, 400, 'Default free package must be changed before deletion');
+        DB::table('Package')->where('id', $id)->update(['active' => false]);
+        return response()->json(DB::table('Package')->where('id', $id)->first());
+    }
 
     public function duplicatePackage(string $id): JsonResponse
     {
@@ -134,11 +170,50 @@ class CatalogController
 
     public function createLocation(Request $request): JsonResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'city' => ['required', 'string', 'max:191'], 'code' => ['required', 'string', 'max:191'], 'countryId' => ['required', 'string'], 'regionId' => ['required', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer']]);
-        $id = (string) Str::uuid(); DB::table('Location')->insert(array_merge(['id' => $id, 'enabled' => true, 'displayOrder' => 0], $data)); return response()->json(DB::table('Location')->where('id', $id)->first(), 201);
+        $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'city' => ['required', 'string', 'max:191'], 'code' => ['required', 'string', 'max:191'], 'countryId' => ['required', 'string'], 'regionId' => ['required', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer'], 'packageIds' => ['sometimes', 'array'], 'packageIds.*' => ['string'], 'serverIds' => ['sometimes', 'array'], 'serverIds.*' => ['string']]);
+        $packageIds = array_values(array_unique($data['packageIds'] ?? []));
+        $serverIds = array_values(array_unique($data['serverIds'] ?? []));
+        unset($data['packageIds'], $data['serverIds']);
+        $this->validateLocationRelations($data['countryId'], $data['regionId'], $packageIds, $serverIds);
+        $id = (string) Str::uuid();
+        DB::transaction(function () use ($id, $data, $packageIds, $serverIds): void {
+            DB::table('Location')->insert(array_merge(['id' => $id, 'enabled' => true, 'displayOrder' => 0], $data));
+            if ($packageIds !== []) DB::table('PackageLocation')->insert(array_map(fn (string $packageId): array => ['packageId' => $packageId, 'locationId' => $id], $packageIds));
+            if ($serverIds !== []) DB::table('ProxyServer')->whereIn('id', $serverIds)->update(['locationId' => $id]);
+        });
+        return response()->json(DB::table('Location')->where('id', $id)->first(), 201);
     }
 
-    public function updateLocation(Request $request, string $id): JsonResponse { $data = $request->validate(['name' => ['sometimes', 'string', 'max:191'], 'city' => ['sometimes', 'string', 'max:191'], 'code' => ['sometimes', 'string', 'max:191'], 'countryId' => ['sometimes', 'string'], 'regionId' => ['sometimes', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer']]); abort_unless(DB::table('Location')->where('id', $id)->exists(), 404); DB::table('Location')->where('id', $id)->update($data); return response()->json(DB::table('Location')->where('id', $id)->first()); }
+    public function updateLocation(Request $request, string $id): JsonResponse
+    {
+        $current = DB::table('Location')->where('id', $id)->first();
+        abort_unless($current, 404);
+        $data = $request->validate(['name' => ['sometimes', 'string', 'max:191'], 'city' => ['sometimes', 'string', 'max:191'], 'code' => ['sometimes', 'string', 'max:191'], 'countryId' => ['sometimes', 'string'], 'regionId' => ['sometimes', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer'], 'packageIds' => ['sometimes', 'array'], 'packageIds.*' => ['string'], 'serverIds' => ['sometimes', 'array'], 'serverIds.*' => ['string']]);
+        $hasPackageIds = array_key_exists('packageIds', $data);
+        $packageIds = array_values(array_unique($data['packageIds'] ?? []));
+        $serverIds = array_values(array_unique($data['serverIds'] ?? []));
+        $countryId = $data['countryId'] ?? $current->countryId;
+        $regionId = $data['regionId'] ?? $current->regionId;
+        unset($data['packageIds'], $data['serverIds']);
+        $this->validateLocationRelations($countryId, $regionId, $packageIds, $serverIds);
+        DB::transaction(function () use ($id, $data, $packageIds, $serverIds, $hasPackageIds): void {
+            if ($data !== []) DB::table('Location')->where('id', $id)->update($data);
+            if ($hasPackageIds) {
+                DB::table('PackageLocation')->where('locationId', $id)->delete();
+                if ($packageIds !== []) DB::table('PackageLocation')->insert(array_map(fn (string $packageId): array => ['packageId' => $packageId, 'locationId' => $id], $packageIds));
+            }
+            if ($serverIds !== []) DB::table('ProxyServer')->whereIn('id', $serverIds)->update(['locationId' => $id]);
+        });
+        return response()->json(DB::table('Location')->where('id', $id)->first());
+    }
+
+    private function validateLocationRelations(string $countryId, string $regionId, array $packageIds, array $serverIds): void
+    {
+        abort_unless(DB::table('Country')->where('id', $countryId)->exists(), 400, 'Country: select an existing country');
+        abort_unless(DB::table('Region')->where('id', $regionId)->where('countryId', $countryId)->exists(), 400, 'Region: select a region for the selected country');
+        if ($packageIds !== []) abort_unless(DB::table('Package')->whereIn('id', $packageIds)->count() === count($packageIds), 400, 'Choose existing package records');
+        if ($serverIds !== []) abort_unless(DB::table('ProxyServer')->whereIn('id', $serverIds)->count() === count($serverIds), 400, 'Choose existing proxy server records');
+    }
 
     public function archiveLocation(string $id): JsonResponse { abort_unless(DB::table('Location')->where('id', $id)->exists(), 404); DB::table('Location')->where('id', $id)->update(['enabled' => false]); return response()->json(['id' => $id, 'enabled' => false]); }
 
