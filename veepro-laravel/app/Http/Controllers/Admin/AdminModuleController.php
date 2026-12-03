@@ -58,6 +58,8 @@ class AdminModuleController
         'users' => ['email', 'name', 'phone', 'password'],
         'admin-users' => ['email', 'name', 'phone', 'password', 'roleName'],
         'locations' => ['name', 'city', 'code', 'countryId', 'regionId', 'enabled', 'displayOrder'],
+        'countries' => ['code', 'name', 'flag', 'enabled'],
+        'regions' => ['name', 'countryId'],
         'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
         'packages' => ['name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'active'],
         'feature-manager' => ['key', 'name', 'enabled'],
@@ -208,6 +210,21 @@ class AdminModuleController
             $this->audit('DELETE', 'User', $id, $module);
             return redirect()->route('admin.module', $module)->with('status', 'Administrator removed.');
         }
+        if ($module === 'countries') {
+            abort_unless(Schema::hasColumn($definition['table'], 'enabled'), 422, 'Country archiving is not supported by this schema');
+            $query->update(['enabled' => false]);
+            $this->audit('ARCHIVE', $definition['table'], $id, $module);
+            return redirect()->route('admin.module', $module)->with('status', 'Country archived.');
+        }
+        if ($module === 'regions') {
+            try {
+                $query->delete();
+            } catch (\Throwable) {
+                return redirect()->route('admin.module', $module)->withErrors(['module' => 'Reassign dependent locations before removing this region.']);
+            }
+            $this->audit('DELETE', $definition['table'], $id, $module);
+            return redirect()->route('admin.module', $module)->with('status', 'Region removed.');
+        }
         if (in_array($module, ['feature-manager', 'notifications', 'offers-campaigns'], true) && Schema::hasColumn($definition['table'], 'active')) {
             $query->update(['active' => false, ...($this->hasColumn($definition['table'], 'updatedAt') ? ['updatedAt' => now()] : [])]);
         } else {
@@ -226,6 +243,8 @@ class AdminModuleController
             'users' => ['email', 'password'],
             'admin-users' => ['email', 'password'],
             'locations' => ['name', 'city', 'code', 'countryId', 'regionId'],
+            'countries' => ['code', 'name'],
+            'regions' => ['name', 'countryId'],
             'proxy-servers' => ['identifier', 'name', 'hostname', 'port', 'protocol', 'locationId'],
             'packages' => ['name', 'slug', 'monthlyPrice', 'yearlyPrice'],
             'feature-manager' => ['key', 'name'],
@@ -253,6 +272,16 @@ class AdminModuleController
         foreach (['email', 'customerEmail'] as $field) {
             if (isset($rules[$field])) $rules[$field][] = 'email';
         }
+        if ($module === 'countries') {
+            $rules['code'][] = 'max:16';
+            $rules['name'][] = 'max:191';
+            $rules['flag'][] = 'nullable';
+        }
+        if ($module === 'regions') {
+            $rules['name'][] = 'max:191';
+            $rules['countryId'][] = 'exists:Country,id';
+        }
+        if ($module === 'popup-templates') $rules['configuration'][] = 'json';
         if (in_array($module, ['users', 'admin-users'], true)) $rules['email'] = ['required', 'email', 'max:191'];
         if (in_array($module, ['users', 'admin-users'], true)) $rules['password'] = [$updating ? 'nullable' : 'required', 'string', 'min:8', 'max:255'];
         $data = $request->validate($rules);
