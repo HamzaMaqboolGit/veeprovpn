@@ -19,7 +19,7 @@ Production uses individual `DB_*` variables. It does not require `DATABASE_URL`,
 composer install --no-dev --optimize-autoloader
 php artisan migrate --force
 php artisan veepro:db-check --json
-php artisan veepro:seed-system --force
+php artisan veepro:seed-system
 php artisan veepro:seed-geography
 php artisan veepro:admin-create admin@example.com --name="VEEPRO Admin"
 ```

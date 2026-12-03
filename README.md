@@ -1,6 +1,19 @@
-# ZERO Proxy
+# VEEPRO VPN
 
-Premium browser-proxy SaaS workspace based on the supplied ZERO Proxy references.
+VEEPRO VPN workspace with the original application preserved alongside a
+parallel Laravel/MySQL production migration.
+
+## Production migration
+
+The deployable PHP application is in [`veepro-laravel/`](veepro-laravel/). It
+uses Laravel 12, Blade, Eloquent/PDO, Sanctum, Stripe PHP, Laravel Mail, and
+MySQL/MariaDB. It does not require Node.js at runtime and does not use Prisma,
+PostgreSQL, Redis, or SQLite.
+
+Follow [`veepro-laravel/docs/DEPLOYMENT.md`](veepro-laravel/docs/DEPLOYMENT.md)
+for Hostinger deployment. Run `php artisan veepro:db-check --json` on the
+authorized Hostinger PHP runtime before switching the document root. The live
+domain has not been cut over from Hostinger's parked-domain configuration.
 
 ## Current workspace
 
@@ -58,6 +71,10 @@ Load that directory from `chrome://extensions` → Developer mode → Load unpac
 
 After changing source, run `npm run build:extension` (or `npm run package:extension`), then manually click Reload for the unpacked extension in `chrome://extensions`. Chrome does not automatically reload an installed unpacked extension after a filesystem rebuild. The ZIP is written to `ZERO-Proxy-extension.zip`.
 
-## Planned monorepo services
+## Original application (preserved for compatibility)
 
 `apps/api` hosts the NestJS REST endpoints, `apps/extension` contains the preview/admin UI, `apps/extension-client` produces the MV3 popup, and `packages/database` holds Prisma/MySQL migrations and seed data. See `.env.example` and `IMPLEMENTATION_STATUS.md` for the configuration contract and verified blockers.
+
+Do not use the original `npm run db:migrate` or Prisma deployment workflow for
+the Laravel cutover. The original source remains recoverable until the Laravel
+acceptance matrix passes.
