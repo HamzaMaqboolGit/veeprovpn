@@ -128,10 +128,17 @@ class AuthController
         $subscription = DB::table('Subscription as subscription')
             ->join('Package as package', 'package.id', '=', 'subscription.packageId')
             ->where('subscription.userId', $user->id)->whereIn('subscription.status', ['ACTIVE', 'TRIALING'])
-            ->orderByDesc('subscription.createdAt')->first();
-        $guest = DB::table('GuestAccount as guest')->leftJoin('Package as package', 'package.id', '=', 'guest.packageId')->where('guest.userId', $user->id)->first();
+            ->orderByDesc('subscription.createdAt')->first([
+                'subscription.status as subscriptionStatus', 'subscription.billingCycle', 'subscription.currentPeriodEnd',
+                'package.name as packageName', 'package.slug as packageSlug', 'package.monthlyPrice', 'package.yearlyPrice',
+                'package.currency', 'package.bandwidthBytes', 'package.unlimitedBandwidth',
+            ]);
+        $guest = DB::table('GuestAccount as guest')->leftJoin('Package as package', 'package.id', '=', 'guest.packageId')->where('guest.userId', $user->id)->first([
+            'guest.expiresAt as guestExpiresAt', 'guest.status as guestStatus', 'package.name as packageName', 'package.slug as packageSlug',
+            'package.monthlyPrice', 'package.yearlyPrice', 'package.currency', 'package.bandwidthBytes', 'package.unlimitedBandwidth',
+        ]);
         $used = DB::table('BandwidthUsage')->where('userId', $user->id)->selectRaw('COALESCE(SUM(downloadBytes),0)+COALESCE(SUM(uploadBytes),0) as total')->value('total');
-        $package = $subscription ? (object) ['name' => $subscription->name, 'slug' => $subscription->slug, 'monthlyPrice' => $subscription->monthlyPrice, 'yearlyPrice' => $subscription->yearlyPrice, 'currency' => $subscription->currency, 'bandwidthBytes' => $subscription->bandwidthBytes, 'unlimitedBandwidth' => $subscription->unlimitedBandwidth] : ($guest ? (object) ['name' => $guest->name, 'slug' => $guest->slug, 'monthlyPrice' => $guest->monthlyPrice, 'yearlyPrice' => $guest->yearlyPrice, 'currency' => $guest->currency, 'bandwidthBytes' => $guest->bandwidthBytes, 'unlimitedBandwidth' => $guest->unlimitedBandwidth] : null);
+        $package = $subscription ? (object) ['name' => $subscription->packageName, 'slug' => $subscription->packageSlug, 'monthlyPrice' => $subscription->monthlyPrice, 'yearlyPrice' => $subscription->yearlyPrice, 'currency' => $subscription->currency, 'bandwidthBytes' => $subscription->bandwidthBytes, 'unlimitedBandwidth' => $subscription->unlimitedBandwidth] : ($guest ? (object) ['name' => $guest->packageName, 'slug' => $guest->packageSlug, 'monthlyPrice' => $guest->monthlyPrice, 'yearlyPrice' => $guest->yearlyPrice, 'currency' => $guest->currency, 'bandwidthBytes' => $guest->bandwidthBytes, 'unlimitedBandwidth' => $guest->unlimitedBandwidth] : null);
         return response()->json(['id' => $user->id, 'email' => $user->email, 'name' => $user->name, 'phone' => $user->phone, 'emailVerifiedAt' => $user->emailVerifiedAt, 'createdAt' => $user->createdAt, 'usage' => ['usedBytes' => (string) ($used ?? 0)], 'package' => $package]);
     }
 
@@ -283,21 +290,40 @@ class AuthController
         $subscription = DB::table('Subscription')->where('userId', $request->user()->id)->whereIn('status', ['ACTIVE', 'TRIALING'])->orderByDesc('createdAt')->first();
         if (!$subscription || !$subscription->stripeSubscriptionId) return response()->json(['message' => 'No Stripe-linked active subscription found'], 503);
         $secret = env('STRIPE_SECRET_KEY') ?: env('STRIPE_TEST_SECRET_KEY') ?: env('STRIPE_LIVE_SECRET_KEY'); if (!$secret) return response()->json(['message' => 'Stripe is not configured'], 503);
-        (new StripeClient($secret))->subscriptions->cancel($subscription->stripeSubscriptionId);
+        try {
+            (new StripeClient($secret))->subscriptions->cancel($subscription->stripeSubscriptionId);
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Stripe rejected the cancellation; subscription unchanged'], 503);
+        }
         DB::table('Subscription')->where('id', $subscription->id)->update(['status' => 'CANCELED', 'canceledAt' => now()]);
         return response()->json(['id' => $subscription->id, 'status' => 'CANCELED', 'canceledAt' => now()]);
     }
 
     public function changeSubscription(Request $request): JsonResponse
     {
-        $data = $request->validate(['packageId' => ['required', 'string'], 'billingCycle' => ['nullable', 'in:monthly,yearly']]);
+        $data = $request->validate(['packageId' => ['nullable', 'string'], 'packageSlug' => ['nullable', 'string'], 'billingCycle' => ['nullable', 'in:monthly,yearly']]);
+        $packageKey = trim((string) ($data['packageSlug'] ?? ''));
+        $targetQuery = DB::table('Package')->where('active', true);
+        if ($packageKey !== '') $targetQuery->where('slug', $packageKey); elseif (!empty($data['packageId'])) $targetQuery->where('id', $data['packageId']); else return response()->json(['message' => 'packageSlug is required'], 422);
         $subscription = DB::table('Subscription')->where('userId', $request->user()->id)->whereIn('status', ['ACTIVE', 'TRIALING'])->orderByDesc('createdAt')->first();
-        abort_unless($subscription, 404, 'No active subscription found');
-        abort_unless(DB::table('Package')->where('id', $data['packageId'])->where('active', true)->exists(), 422, 'Package is unavailable');
-        $updates = ['packageId' => $data['packageId']];
-        if (!empty($data['billingCycle'])) $updates['billingCycle'] = $data['billingCycle'];
-        DB::table('Subscription')->where('id', $subscription->id)->update($updates);
-        return response()->json(DB::table('Subscription')->where('id', $subscription->id)->first());
+        $target = $targetQuery->first(['id', 'stripeMonthlyPriceId', 'stripeYearlyPriceId']);
+        abort_unless($subscription?->stripeSubscriptionId, 503, 'Subscription is not linked to Stripe; subscription unchanged');
+        abort_unless($target, 422, 'Package is unavailable');
+        $secret = env('STRIPE_SECRET_KEY') ?: env('STRIPE_TEST_SECRET_KEY') ?: env('STRIPE_LIVE_SECRET_KEY');
+        abort_unless($secret, 503, 'Stripe is not configured; subscription unchanged');
+        $billingCycle = ($data['billingCycle'] ?? $subscription->billingCycle) === 'yearly' ? 'yearly' : 'monthly';
+        $priceId = $billingCycle === 'yearly' ? $target->stripeYearlyPriceId : $target->stripeMonthlyPriceId;
+        abort_unless($priceId, 503, 'This package has no Stripe price configured');
+        try {
+            $remote = (new StripeClient($secret))->subscriptions->retrieve($subscription->stripeSubscriptionId);
+            $item = $remote->items->data[0] ?? null;
+            abort_unless($item, 503, 'Stripe subscription has no billable item');
+            $updated = (new StripeClient($secret))->subscriptions->update($subscription->stripeSubscriptionId, ['items' => [['id' => $item->id, 'price' => $priceId]], 'proration_behavior' => 'create_prorations']);
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Stripe rejected the subscription change; subscription unchanged'], 503);
+        }
+        DB::table('Subscription')->where('id', $subscription->id)->update(['packageId' => $target->id, 'billingCycle' => $billingCycle, 'status' => ($updated->status ?? '') === 'trialing' ? 'TRIALING' : 'ACTIVE', 'canceledAt' => null]);
+        return response()->json(DB::table('Subscription')->where('id', $subscription->id)->first(['id', 'packageId', 'status', 'currentPeriodEnd']));
     }
 
     public function invoiceReceipt(Request $request, string $id): JsonResponse
