@@ -1,0 +1,26 @@
+{
+  "resources/css/app.css": {
+    "file": "assets/app-C5i-7jGX.css",
+    "src": "resources/css/app.css",
+    "isEntry": true,
+    "name": "app",
+    "names": [
+      "app.css"
+    ]
+  },
+  "resources/css/veepro-admin.css": {
+    "file": "assets/veepro-admin-4inBkhqU.css",
+    "src": "resources/css/veepro-admin.css",
+    "isEntry": true,
+    "name": "veepro-admin",
+    "names": [
+      "veepro-admin.css"
+    ]
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-BRb90cA6.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true
+  }
+}

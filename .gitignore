@@ -2,6 +2,9 @@ node_modules/
 .next/
 dist/
 build/
+!veepro-laravel/public/
+!veepro-laravel/public/build/
+!veepro-laravel/public/build/**
 .env
 .env.*
 !.env.example

@@ -15,7 +15,7 @@
 11. Run `php artisan optimize` after `.env` and migrations are final, then smoke-test `/`, `/api/v1/health`, and `/api/v1/health/database`.
 12. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.
 
-Frontend assets are compiled before upload with `npm ci && npm run build`; Node.js is not required as a Hostinger production runtime. Upload the generated `public/build` files with the Laravel application.
+Frontend assets are compiled before upload with `npm ci && npm run build` and are committed under `public/build`; Node.js is not required as a Hostinger production runtime. A Git-based deployment therefore includes the verified assets without running `npm start` on Hostinger.
 
 ## Fresh installation
 
