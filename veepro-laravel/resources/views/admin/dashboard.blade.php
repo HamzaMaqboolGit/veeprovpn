@@ -1,7 +1,7 @@
 @extends('layouts.admin', ['heading' => 'Dashboard', 'title' => 'VEEPRO Admin'])
 @section('content')
 <section class="resource-page">
-    <div class="toolbar"><div><h2>System overview</h2><p>Live analytics from the existing VEEPRO MySQL tables.</p></div><a class="secondary" href="{{ route('admin.dashboard') }}">Refresh</a></div>
+    <div class="toolbar"><div><h2>System overview</h2><p>Live analytics from the existing VEEPRO MySQL tables.</p></div><form class="toolbar-actions" method="get" action="{{ route('admin.dashboard') }}"><select class="search" name="range" aria-label="Dashboard date range"><option value="today" @selected($stats['range'] === 'today')>Today</option><option value="7d" @selected($stats['range'] === '7d')>Last 7 days</option><option value="30d" @selected($stats['range'] === '30d')>Last 30 days</option><option value="year" @selected($stats['range'] === 'year')>This year</option><option value="custom" @selected($stats['range'] === 'custom')>Custom range</option></select>@if($stats['range'] === 'custom')<input class="search" type="date" name="from" value="{{ request('from') }}" aria-label="Dashboard start date"><input class="search" type="date" name="to" value="{{ request('to') }}" aria-label="Dashboard end date">@endif<button class="secondary" type="submit">Apply</button><a class="secondary" href="{{ route('admin.dashboard') }}">Refresh</a></form></div>
     <div class="admin-grid">
         @foreach([
             'users' => 'All users', 'registeredUsers' => 'Registered users', 'guestUsers' => 'Guest users',
