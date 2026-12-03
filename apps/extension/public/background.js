@@ -1,6 +1,9 @@
 const KEY = 'zeroProxyConnection';
 const CONFIG_KEY = 'zeroProxyConfig';
-const API_URL = '__VEEPRO_API_BASE_URL__' || 'http://localhost:3006/api/v1';
+const configuredApiUrl = '__VEEPRO_API_BASE_URL__';
+const API_URL = configuredApiUrl.startsWith('__')
+  ? 'https://veeprovpn.store/api/v1'
+  : configuredApiUrl.replace(/\/$/, '');
 const defaults = { state: 'setup_required', serverId: null, startedAt: null, verifiedEgressIp: null };
 
 async function refreshConfig() {

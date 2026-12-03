@@ -57,7 +57,7 @@ const API =
   (typeof process !== "undefined"
     ? process.env.NEXT_PUBLIC_API_URL
     : undefined) ||
-  "http://localhost:3006/api/v1";
+  "https://veeprovpn.store/api/v1";
 type Section =
   | "Dashboard"
   | "Users"
