@@ -47,13 +47,41 @@ class PaymentController
         if (!$secret || !$signing) return response()->json(['message' => 'Stripe webhook is not configured'], 503);
         try { $event = \Stripe\Webhook::constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'), $signing); }
         catch (UnexpectedValueException|SignatureVerificationException) { return response()->json(['message' => 'Invalid Stripe webhook signature'], 400); }
-        $existing = DB::table('StripeWebhookEvent')->where('eventId', $event->id)->first();
-        if ($existing?->processedAt) return response()->json(['received' => true, 'duplicate' => true]);
-        DB::table('StripeWebhookEvent')->updateOrInsert(['eventId' => $event->id], ['id' => $existing->id ?? (string) \Illuminate\Support\Str::uuid(), 'type' => $event->type, 'payload' => json_encode($event->toArray()), 'receivedAt' => now()]);
-        if ($event->type === 'checkout.session.completed') $this->completeCheckout($event->data->object);
-        if (in_array($event->type, ['customer.subscription.deleted', 'customer.subscription.updated'], true)) $this->syncSubscription($event->data->object);
-        DB::table('StripeWebhookEvent')->where('eventId', $event->id)->update(['processedAt' => now()]);
-        return response()->json(['received' => true]);
+        $result = DB::transaction(function () use ($event): array {
+            // Stripe may retry or deliver the same event concurrently. Lock
+            // the idempotency row for the whole local write sequence so only
+            // one request can apply subscription/coupon/campaign effects.
+            // The unique eventId constraint makes this safe when two first
+            // deliveries arrive at the same instant; the losing insert is
+            // ignored and then observes the row locked below.
+            DB::table('StripeWebhookEvent')->insertOrIgnore([
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'eventId' => $event->id,
+                'type' => $event->type,
+                'payload' => json_encode($event->toArray()),
+                'receivedAt' => now(),
+            ]);
+            $existing = DB::table('StripeWebhookEvent')
+                ->where('eventId', $event->id)
+                ->lockForUpdate()
+                ->first();
+            if ($existing?->processedAt) return ['received' => true, 'duplicate' => true];
+
+            // Refresh an unprocessed row so a retried delivery retains the
+            // latest verified payload without creating another event row.
+            DB::table('StripeWebhookEvent')->where('eventId', $event->id)->update([
+                'type' => $event->type,
+                'payload' => json_encode($event->toArray()),
+                'receivedAt' => now(),
+            ]);
+
+            if ($event->type === 'checkout.session.completed') $this->completeCheckout($event->data->object);
+            if (in_array($event->type, ['customer.subscription.deleted', 'customer.subscription.updated'], true)) $this->syncSubscription($event->data->object);
+            DB::table('StripeWebhookEvent')->where('eventId', $event->id)->update(['processedAt' => now()]);
+            return ['received' => true];
+        });
+
+        return response()->json($result);
     }
 
     private function completeCheckout(object $session): void
