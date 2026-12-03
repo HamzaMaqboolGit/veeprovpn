@@ -26,5 +26,9 @@ class AppServiceProvider extends ServiceProvider
             $key = $request->user()?->getAuthIdentifier() ?? $request->ip();
             return Limit::perMinute(120)->by((string) $key);
         });
+        RateLimiter::for('admin-login', function (Request $request): Limit {
+            $email = strtolower(trim((string) $request->input('email', 'unknown')));
+            return Limit::perMinute(10)->by($email.'|'.$request->ip());
+        });
     }
 }
