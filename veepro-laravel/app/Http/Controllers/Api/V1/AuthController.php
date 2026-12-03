@@ -117,6 +117,37 @@ class AuthController
         return response()->json(['downloadBytes' => (string) ($usage->downloadBytes ?? 0), 'uploadBytes' => (string) ($usage->uploadBytes ?? 0), 'totalConnections' => DB::table('ProxySession')->where('userId', $request->user()->id)->where('startedAt', '>=', $since)->count(), 'telemetry' => 'recorded']);
     }
 
+    public function connectionStatus(Request $request): JsonResponse
+    {
+        $session = DB::table('ProxySession as session')
+            ->join('ProxyServer as server', 'server.id', '=', 'session.serverId')
+            ->leftJoin('Location as location', 'location.id', '=', 'server.locationId')
+            ->where('session.userId', $request->user()->id)
+            ->whereIn('session.status', ['CONNECTING', 'CONNECTED'])
+            ->orderByDesc('session.startedAt')
+            ->first([
+                'session.id', 'session.status', 'session.startedAt', 'session.endedAt',
+                'server.id as serverId', 'server.name as serverName', 'location.id as locationId',
+                'location.name as locationName',
+            ]);
+
+        return response()->json([
+            'connected' => $session?->status === 'CONNECTED',
+            'status' => $session?->status ?? 'DISCONNECTED',
+            'session' => $session,
+        ]);
+    }
+
+    public function disconnectConnection(Request $request): JsonResponse
+    {
+        $updated = DB::table('ProxySession')
+            ->where('userId', $request->user()->id)
+            ->whereIn('status', ['CONNECTING', 'CONNECTED'])
+            ->update(['status' => 'DISCONNECTED', 'endedAt' => now()]);
+
+        return response()->json(['ok' => true, 'disconnected' => $updated > 0]);
+    }
+
     public function entitlements(Request $request): JsonResponse
     {
         $userId = $request->user()->id;

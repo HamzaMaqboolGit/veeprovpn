@@ -31,6 +31,8 @@ class VeeproApiContractTest extends TestCase
             'POST api/v1/auth/logout',
             'GET api/v1/auth/me',
             'GET api/v1/auth/usage',
+            'GET api/v1/auth/connection',
+            'POST api/v1/auth/connection/disconnect',
             'GET api/v1/auth/entitlements',
             'GET api/v1/auth/favorites',
             'POST api/v1/auth/favorites',
