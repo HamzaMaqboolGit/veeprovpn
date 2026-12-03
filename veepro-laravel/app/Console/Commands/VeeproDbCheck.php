@@ -65,6 +65,10 @@ class VeeproDbCheck extends Command
     {
         $result = [
             'connection' => false,
+            'native_pdo' => [
+                'connection' => false,
+                'driver' => 'mysql',
+            ],
             'database' => DB::getDatabaseName(),
             'required_tables' => ['missing' => [], 'count' => 0],
             'required_columns' => ['missing' => []],
@@ -73,6 +77,7 @@ class VeeproDbCheck extends Command
         ];
 
         try {
+            $result['native_pdo'] = $this->nativePdoCheck();
             DB::select('SELECT 1 AS connection_check');
             $result['connection'] = true;
 
@@ -116,6 +121,49 @@ class VeeproDbCheck extends Command
 
         $this->outputResult($result);
         return self::FAILURE;
+    }
+
+    /**
+     * Make a direct PDO connection using the same individual DB_* values that
+     * Laravel uses. This separates PHP/PDO authentication failures from
+     * framework configuration and schema failures.
+     */
+    private function nativePdoCheck(): array
+    {
+        $host = (string) config('database.connections.mysql.host');
+        $port = (int) config('database.connections.mysql.port', 3306);
+        $database = (string) config('database.connections.mysql.database');
+        $username = (string) config('database.connections.mysql.username');
+        $password = (string) config('database.connections.mysql.password');
+        $charset = (string) config('database.connections.mysql.charset', 'utf8mb4');
+
+        $result = [
+            'connection' => false,
+            'driver' => 'mysql',
+            'host' => $host,
+            'port' => $port,
+            'database' => $database,
+            'username' => $username,
+        ];
+
+        try {
+            $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $host, $port, $database, $charset);
+            $pdo = new \PDO($dsn, $username, $password, [
+                \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+                \PDO::ATTR_TIMEOUT => 5,
+                \PDO::ATTR_EMULATE_PREPARES => false,
+            ]);
+            $pdo->query('SELECT 1 AS connection_check')->fetchColumn();
+            $result['connection'] = true;
+            return $result;
+        } catch (\Throwable $exception) {
+            $result['error'] = [
+                'class' => $exception::class,
+                'code' => (string) $exception->getCode(),
+                'message' => $this->safeMessage($exception->getMessage()),
+            ];
+            return $result;
+        }
     }
 
     private function outputResult(array $result): void
