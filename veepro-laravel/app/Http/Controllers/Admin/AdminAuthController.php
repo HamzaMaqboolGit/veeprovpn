@@ -31,7 +31,10 @@ class AdminAuthController
             return back()->withErrors(['email' => 'This account is not an administrator.'])->withInput();
         }
 
-        Auth::login($user, true);
+        // VEEPRO's legacy User table has no remember_token column. Use a
+        // normal database-backed session instead of Laravel's remember
+        // provider, which would try to persist that missing column.
+        Auth::login($user, false);
         $request->session()->regenerate();
         return redirect()->intended(route('admin.dashboard'));
     }
