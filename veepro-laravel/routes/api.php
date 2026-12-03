@@ -82,6 +82,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 }
                 Route::post('/email/test-connection', [EmailController::class, 'testConnection']);
                 Route::post('/email/send-test', [EmailController::class, 'sendTest']);
+                Route::post('/email-templates/{id}/restore', [EmailController::class, 'restoreTemplate']);
+                Route::post('/email-templates/{id}/preview', [EmailController::class, 'previewTemplate']);
+                Route::post('/email-templates/{id}/send-test', [EmailController::class, 'sendTemplateTest']);
                 Route::get('/campaigns/{id}/analytics', [AdminController::class, 'campaignAnalytics']);
                 Route::post('/popup-templates/{id}/duplicate', fn (string $id, AdminController $controller) => $controller->duplicate('popup-templates', $id));
                 Route::post('/popup-templates/{id}/activate', fn (string $id, AdminController $controller) => $controller->toggle('popup-templates', $id, true));
