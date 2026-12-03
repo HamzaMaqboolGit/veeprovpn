@@ -31,12 +31,43 @@ class VeeproDbCheck extends Command
         'guestBandwidthGb',
     ];
 
+    private const REQUIRED_COLUMNS = [
+        'User' => ['id', 'email', 'passwordHash', 'name', 'phone', 'emailVerifiedAt', 'createdAt', 'updatedAt'],
+        'UserRole' => ['userId', 'roleId'],
+        'RolePermission' => ['roleId', 'permissionId'],
+        'Session' => ['id', 'userId', 'tokenHash', 'expiresAt', 'createdAt'],
+        'GuestAccount' => ['id', 'installationId', 'userId', 'packageId', 'sessionTokenHash', 'expiresAt'],
+        'Package' => ['id', 'name', 'slug', 'monthlyPrice', 'yearlyPrice', 'currency', 'active', 'displayOrder'],
+        'Feature' => ['id', 'key', 'name', 'enabled'],
+        'Country' => ['id', 'code', 'name', 'enabled'],
+        'Region' => ['id', 'name', 'countryId'],
+        'Location' => ['id', 'name', 'city', 'code', 'countryId', 'regionId', 'enabled'],
+        'ProxyServer' => ['id', 'identifier', 'hostname', 'ipAddress', 'port', 'protocol', 'enabled', 'maintenance', 'locationId'],
+        'ProxySession' => ['id', 'userId', 'serverId', 'status', 'startedAt', 'endedAt'],
+        'BandwidthUsage' => ['id', 'userId', 'downloadBytes', 'uploadBytes', 'periodStart', 'periodEnd'],
+        'Subscription' => ['id', 'userId', 'packageId', 'status', 'billingCycle', 'currentPeriodEnd', 'stripeSubscriptionId', 'createdAt'],
+        'Payment' => ['id', 'userId', 'amount', 'currency', 'status', 'providerId', 'createdAt'],
+        'Invoice' => ['id', 'userId', 'amount', 'status', 'issuedAt'],
+        'StripeWebhookEvent' => ['id', 'eventId', 'type', 'payload', 'receivedAt', 'processedAt'],
+        'GlobalSetting' => ['key', 'value', 'updatedAt'],
+        'Notification' => ['id', 'title', 'body', 'targetAudience', 'createdAt'],
+        'Campaign' => ['id', 'internalName', 'publicTitle', 'description', 'startsAt', 'active', 'createdAt', 'updatedAt'],
+        'CampaignEvent' => ['id', 'campaignId', 'eventType', 'createdAt'],
+        'SupportTicket' => ['id', 'ticketNumber', 'customerEmail', 'subject', 'status', 'createdAt', 'updatedAt'],
+        'TicketMessage' => ['id', 'ticketId', 'authorEmail', 'body', 'createdAt'],
+        'Feedback' => ['id', 'sentiment', 'reviewed', 'resolved', 'createdAt', 'updatedAt'],
+        'EmailTemplate' => ['id', 'name', 'subject', 'htmlContent', 'textContent', 'enabled', 'createdAt', 'updatedAt'],
+        'sessions' => ['id', 'user_id', 'payload', 'last_activity'],
+        'personal_access_tokens' => ['id', 'tokenable_type', 'tokenable_id', 'name', 'token', 'abilities', 'last_used_at', 'created_at', 'updated_at'],
+    ];
+
     public function handle(): int
     {
         $result = [
             'connection' => false,
             'database' => DB::getDatabaseName(),
             'required_tables' => ['missing' => [], 'count' => 0],
+            'required_columns' => ['missing' => []],
             'required_settings' => ['missing' => []],
             'schema_compatible' => false,
         ];
@@ -51,6 +82,15 @@ class VeeproDbCheck extends Command
             ));
             $result['required_tables'] = ['missing' => $missing, 'count' => count(self::REQUIRED_TABLES) - count($missing)];
 
+            $missingColumns = [];
+            foreach (self::REQUIRED_COLUMNS as $table => $columns) {
+                if (! DB::getSchemaBuilder()->hasTable($table)) continue;
+                $actual = DB::getSchemaBuilder()->getColumnListing($table);
+                $missingForTable = array_values(array_diff($columns, $actual));
+                if ($missingForTable !== []) $missingColumns[$table] = $missingForTable;
+            }
+            $result['required_columns'] = ['missing' => $missingColumns];
+
             if (DB::getSchemaBuilder()->hasTable('GlobalSetting')) {
                 $existing = DB::table('GlobalSetting')->whereIn('key', self::REQUIRED_SETTINGS)->pluck('key')->all();
                 $result['required_settings']['missing'] = array_values(array_diff(self::REQUIRED_SETTINGS, $existing));
@@ -58,7 +98,7 @@ class VeeproDbCheck extends Command
                 $result['required_settings']['missing'] = self::REQUIRED_SETTINGS;
             }
 
-            $result['schema_compatible'] = $missing === [];
+            $result['schema_compatible'] = $missing === [] && $missingColumns === [];
             if ($result['connection'] && $result['schema_compatible'] && $result['required_settings']['missing'] === []) {
                 $this->info('VEEPRO database check passed: MySQL query, schema, and system settings are ready.');
                 $this->outputResult($result);
