@@ -8,7 +8,7 @@
 4. Run `composer install --no-dev --optimize-autoloader`.
 5. Run the additive Laravel migrations with `php artisan migrate --force`; these create only Laravel infrastructure tables (`sessions`, cache/jobs, and Sanctum tokens).
 6. Run `php artisan veepro:db-check --json` and require a real `SELECT 1` result before enabling traffic.
-7. Run `php artisan veepro:seed-system`; it only upserts missing roles, permissions, settings, and packages.
+7. Run `php artisan veepro:seed-system`; it inserts only missing roles, permissions, settings, packages, and system email templates. Existing values, prices, flags, relationships, and customized templates are never overwritten.
 8. Run `php artisan veepro:seed-geography` to add missing countries/regions without replacing existing rows.
 9. Create an administrator interactively: `php artisan veepro:admin-create admin@example.com --name="VEEPRO Admin"`.
 10. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.

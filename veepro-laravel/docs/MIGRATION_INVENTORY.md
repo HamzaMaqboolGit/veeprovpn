@@ -34,4 +34,4 @@ No destructive migration is permitted. Existing-database deployment runs only th
 
 ## Initialization records
 
-The Laravel `VeeproSystemSeeder` now idempotently upserts `ADMIN` and `SUPER_ADMIN` roles, the permission catalog, global application/guest settings, free/plus/max packages, the default free package pointer, and system email templates. The geography seed still requires a separate non-destructive country/region importer. No seeder truncates or resets user, billing, proxy, or audit data.
+The Laravel `VeeproSystemSeeder` now idempotently inserts only missing `ADMIN` and `SUPER_ADMIN` roles, the permission catalog, global application/guest settings, free/plus/max packages, the default free package pointer, and system email templates. Existing settings, package values, IDs, relationships, and customized templates are preserved. The geography seed is a separate non-destructive country/region importer. No seeder truncates or resets user, billing, proxy, or audit data.
