@@ -232,6 +232,14 @@ class AdminController
     public function store(Request $request, string $resource)
     {
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404);
+        if ($resource === 'roles') {
+            $data = $request->validate(['name' => ['required', 'string', 'max:191']]);
+            $name = trim($data['name']);
+            abort_if(DB::table('Role')->where('name', $name)->exists(), 422, 'A role with this name already exists');
+            $id = (string) Str::uuid();
+            DB::table('Role')->insert(['id' => $id, 'name' => $name]);
+            return response()->json(DB::table('Role')->where('id', $id)->first(), 201);
+        }
         if ($resource === 'admin-users') {
             $data = $request->validate([
                 'email' => ['required', 'email', 'max:191'],
@@ -379,13 +387,14 @@ class AdminController
 
     public function rolePermissions(Request $request, string $id)
     {
-        abort_unless(DB::table('Role')->where('id', $id)->exists(), 404);
+        $role = DB::table('Role')->where('id', $id)->first();
+        abort_unless($role, 404);
+        if (strtoupper((string) $role->name) === 'SUPER_ADMIN') return response()->json(['message' => 'The super administrator role has implicit full access'], 422);
         $data = $request->validate(['permissionIds' => ['required', 'array'], 'permissionIds.*' => ['string']]);
         DB::transaction(function () use ($id, $data): void {
             DB::table('RolePermission')->where('roleId', $id)->delete();
             foreach (array_unique($data['permissionIds']) as $permissionId) if (DB::table('Permission')->where('id', $permissionId)->exists()) DB::table('RolePermission')->insert(['roleId' => $id, 'permissionId' => $permissionId]);
         });
-        $role = DB::table('Role')->where('id', $id)->first();
         $role->permissions = DB::table('RolePermission as link')->join('Permission as permission', 'permission.id', '=', 'link.permissionId')->where('link.roleId', $id)->get(['link.roleId', 'link.permissionId', 'permission.id as permissionId', 'permission.name as permissionName'])->map(fn (object $permission): array => ['roleId' => $permission->roleId, 'permissionId' => $permission->permissionId, 'permission' => ['id' => $permission->permissionId, 'name' => $permission->permissionName]])->values();
         return response()->json($role);
     }
