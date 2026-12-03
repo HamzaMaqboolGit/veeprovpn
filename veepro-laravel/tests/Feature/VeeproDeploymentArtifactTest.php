@@ -29,4 +29,15 @@ class VeeproDeploymentArtifactTest extends TestCase
             $this->assertFileExists(base_path('public/build/'.ltrim((string) ($asset['file'] ?? ''), '/')));
         }
     }
+
+    public function test_hostinger_metadata_targets_php_public_document_root(): void
+    {
+        $metadataPath = base_path('.hostinger/site.json');
+        $this->assertFileExists($metadataPath);
+        $metadata = json_decode((string) file_get_contents($metadataPath), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame('veeprovpn.store', $metadata['domain']);
+        $this->assertSame('php', $metadata['type']);
+        $this->assertSame('public', $metadata['document_root']);
+    }
 }

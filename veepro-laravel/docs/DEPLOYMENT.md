@@ -4,6 +4,8 @@
 
 1. Select PHP 8.3 or newer for the Hostinger website. Verify from the website directory with `php -v`.
 2. Point the Hostinger document root at `veepro-laravel/public` (only `public/` is web-accessible).
+   The committed `.hostinger/site.json` records `veeprovpn.store` as a PHP target with
+   `public` as its document root; it does not contain credentials.
 3. Copy `.env.example` to `.env` outside the public directory.
 4. Set `APP_KEY`, `APP_URL`, `PROXY_CREDENTIALS_KEY`, and the individual `DB_*` variables. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used. Keep `PROXY_CREDENTIALS_KEY` stable after any credentials have been encrypted.
 5. Run `composer install --no-dev --optimize-autoloader --no-interaction`.
