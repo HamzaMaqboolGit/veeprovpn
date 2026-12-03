@@ -299,6 +299,19 @@ class AdminController
             });
             return response()->json([...((array) $user), 'role' => $role->name], 201);
         }
+        $required = [
+            'features' => ['key', 'name'],
+            'notifications' => ['title', 'body'],
+            'campaigns' => ['internalName', 'publicTitle', 'description', 'startsAt'],
+            'popup-templates' => ['name', 'configuration'],
+            'support-tickets' => ['customerEmail', 'subject'],
+            'email-templates' => ['name', 'subject', 'htmlContent', 'textContent'],
+            'permissions' => ['name'],
+            'proxy-servers' => ['identifier', 'name', 'hostname', 'port', 'protocol', 'locationId'],
+        ][$resource] ?? [];
+        if ($required !== []) {
+            $request->validate(array_fill_keys($required, ['required']));
+        }
         $fields = self::FIELDS[$resource]; $payload = $request->only($fields);
         if ($resource === 'users' || $resource === 'admin-users') {
             $request->validate(['email' => ['required', 'email'], 'name' => ['nullable', 'string', 'max:191'], 'password' => ['required', 'string', 'min:8']]);
