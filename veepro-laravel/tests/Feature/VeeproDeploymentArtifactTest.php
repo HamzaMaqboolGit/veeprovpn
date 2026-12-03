@@ -41,6 +41,18 @@ class VeeproDeploymentArtifactTest extends TestCase
         $this->assertSame('public', $metadata['document_root']);
     }
 
+    public function test_production_environment_template_uses_individual_mysql_fields(): void
+    {
+        $environment = file_get_contents(base_path('.env.example'));
+
+        foreach (['DB_CONNECTION=mysql', 'DB_HOST=', 'DB_PORT=', 'DB_DATABASE=', 'DB_USERNAME=', 'DB_PASSWORD=', 'APP_DEBUG=false', 'SESSION_DRIVER=database', 'CACHE_STORE=database'] as $required) {
+            $this->assertStringContainsString($required, $environment);
+        }
+
+        $this->assertStringNotContainsString('DATABASE_URL=', $environment);
+        $this->assertStringNotContainsString('DATABASE_ADMIN_URL=', $environment);
+    }
+
     public function test_fresh_sql_contains_every_legacy_prisma_table_and_framework_support_table(): void
     {
         $prisma = file_get_contents(base_path('../packages/database/prisma/schema.prisma'));
