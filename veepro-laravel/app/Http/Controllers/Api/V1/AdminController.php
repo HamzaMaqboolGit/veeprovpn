@@ -55,7 +55,19 @@ class AdminController
             }
             return response()->json(['items' => $items, 'page' => $page, 'limit' => $limit, 'total' => $total, 'pages' => (int) ceil($total / $limit)]);
         }
-        if ($resource === 'proxy-servers') return $query->orderBy('name')->limit(500)->get(['id', 'identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'capacity', 'enabled', 'maintenance', 'locationId']);
+        if ($resource === 'proxy-servers') {
+            return DB::table('ProxyServer as server')
+                ->leftJoin('Location as location', 'location.id', '=', 'server.locationId')
+                ->leftJoin('Country as country', 'country.id', '=', 'location.countryId')
+                ->orderBy('server.name')->limit(500)
+                ->get(['server.id', 'server.identifier', 'server.name', 'server.hostname', 'server.ipAddress', 'server.port', 'server.protocol', 'server.capacity', 'server.enabled', 'server.maintenance', 'server.locationId', 'location.name as locationName', 'country.name as countryName', 'country.code as countryCode'])
+                ->map(function (object $server): object {
+                    $server->location = $server->locationId === null ? null : ['name' => $server->locationName, 'country' => ['name' => $server->countryName, 'code' => $server->countryCode]];
+                    $server->health = DB::table('ServerHealth')->where('serverId', $server->id)->orderByDesc('checkedAt')->limit(1)->get(['status', 'latencyMs', 'checkedAt']);
+                    unset($server->locationName, $server->countryName, $server->countryCode);
+                    return $server;
+                });
+        }
         return $query->limit(500)->get();
     }
 
@@ -242,7 +254,6 @@ class AdminController
         }
         if ($resource === 'proxy-servers') {
             $payload['passwordEncrypted'] = $this->encryptCredential((string) $request->input('password', ''));
-            unset($payload['username']);
         }
         $id = (string) Str::uuid(); $payload['id'] = $id;
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
@@ -281,7 +292,6 @@ class AdminController
         if ($resource === 'users' || $resource === 'admin-users') { if ($request->filled('password')) $payload['passwordHash'] = Hash::make((string) $request->input('password')); unset($payload['password']); }
         if ($resource === 'proxy-servers') {
             if ($request->filled('password')) $payload['passwordEncrypted'] = $this->encryptCredential((string) $request->input('password')); else unset($payload['passwordEncrypted']);
-            unset($payload['username']);
         }
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
         if (in_array($resource, ['campaigns', 'notifications', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) $payload['updatedAt'] = now();
@@ -303,6 +313,10 @@ class AdminController
             return response()->json(['id' => $id, 'deleted' => true]);
         }
         if ($resource === 'users' && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->whereIn('role.name', ['ADMIN', 'SUPER_ADMIN'])->exists()) return response()->json(['message' => 'Administrator accounts must be managed from Admin Users'], 422);
+        if ($resource === 'proxy-servers') {
+            DB::table('ProxyServer')->where('id', $id)->update(['enabled' => false, 'maintenance' => true]);
+            return response()->json(['id' => $id, 'enabled' => false, 'maintenance' => true]);
+        }
         if (in_array($resource, ['campaigns', 'features'], true)) DB::table(self::TABLES[$resource])->where('id', $id)->update(['active' => false]); else DB::table(self::TABLES[$resource])->where('id', $id)->delete();
         return response()->json(['id' => $id, 'deleted' => true]);
     }
