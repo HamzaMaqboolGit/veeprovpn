@@ -11,27 +11,95 @@ class ConfigController
     public function getPublic()
     {
         $values = [];
-        foreach (DB::table('GlobalSetting')->whereIn('key', ['applicationName', 'maintenanceMode', 'maintenanceMessage', 'minimumSupportedVersion', 'supportEmail', 'supportUrl'])->get() as $row) $values[$row->key] = json_decode((string) $row->value, true);
-        return response()->json(['applicationName' => is_string($values['applicationName'] ?? null) ? $values['applicationName'] : 'VEEPRO', 'apiEnvironment' => app()->environment(), 'maintenanceMode' => (bool) ($values['maintenanceMode'] ?? false), 'maintenanceMessage' => $values['maintenanceMessage'] ?? null, 'minimumSupportedVersion' => $values['minimumSupportedVersion'] ?? null, 'supportEmail' => $values['supportEmail'] ?? null, 'supportUrl' => $values['supportUrl'] ?? null, 'feedbackEnabled' => true, 'appearance' => []]);
+        $updatedAt = null;
+        foreach (DB::table('GlobalSetting')->where(function ($query): void {
+            $query->whereIn('key', ['applicationName', 'maintenanceMode', 'maintenanceMessage', 'minimumSupportedVersion', 'appearance', 'supportEmail', 'supportUrl', 'extensionManifestName', 'extensionManifestShortName', 'extensionManifestDescription'])
+                ->orWhere('key', 'like', 'Appearance.%');
+        })->get() as $row) {
+            $decoded = json_decode((string) $row->value, true);
+            $values[$row->key] = json_last_error() === JSON_ERROR_NONE ? $decoded : $row->value;
+            $updatedAt = $updatedAt ?: $row->updatedAt;
+        }
+        $appearance = is_array($values['appearance'] ?? null) ? $values['appearance'] : [];
+        foreach ($values as $key => $value) if (str_starts_with($key, 'Appearance.')) $appearance[substr($key, 10)] = $value;
+        return response()->json([
+            'applicationName' => is_string($values['applicationName'] ?? null) ? $values['applicationName'] : (is_string($appearance['applicationName'] ?? null) ? $appearance['applicationName'] : 'VEEPRO'),
+            'apiEnvironment' => app()->environment(),
+            'maintenanceMode' => ($values['maintenanceMode'] ?? false) === true || ($appearance['maintenanceMode'] ?? false) === true,
+            'maintenanceMessage' => is_string($values['maintenanceMessage'] ?? null) ? $values['maintenanceMessage'] : null,
+            'minimumSupportedVersion' => is_string($values['minimumSupportedVersion'] ?? null) ? $values['minimumSupportedVersion'] : null,
+            'manifest' => ['name' => trim((string) ($values['extensionManifestName'] ?? '')) ?: 'VEEPRO VPN', 'shortName' => trim((string) ($values['extensionManifestShortName'] ?? '')) ?: 'VEEPRO', 'description' => trim((string) ($values['extensionManifestDescription'] ?? '')) ?: 'A simple and intuitive browser proxy with one-click connections, location selection and data usage tracking.'],
+            'supportEmail' => is_string($values['supportEmail'] ?? null) ? $values['supportEmail'] : null,
+            'supportUrl' => is_string($values['supportUrl'] ?? null) ? $values['supportUrl'] : null,
+            'feedbackEnabled' => ($appearance['feedbackEnabled'] ?? true) !== false && ($appearance['feedbackEnabled'] ?? true) !== 'false',
+            'feedbackCycle' => $updatedAt ? (string) $updatedAt : 'default',
+            'appearance' => $appearance,
+        ]);
     }
 
     public function features() { return DB::table('Feature')->where('enabled', true)->orderBy('name')->get(); }
 
-    public function campaigns()
+    public function campaigns(Request $request)
     {
         $now = now();
-        return DB::table('Campaign')->where('active', true)->where('startsAt', '<=', $now)
-            ->where(fn ($query) => $query->whereNull('endsAt')->orWhere('endsAt', '>=', $now))
-            ->orderByDesc('priority')->get();
+        $audiences = array_values(array_filter(array_map(fn ($value) => strtoupper(trim($value)), explode(',', (string) $request->query('audience', '')))));
+        $query = DB::table('Campaign')->where('active', true)->where('startsAt', '<=', $now)->where(fn ($q) => $q->whereNull('endsAt')->orWhere('endsAt', '>', $now));
+        if ($audiences !== []) $query->whereIn('audience', array_values(array_unique(array_merge(['EVERYONE'], $audiences))));
+        if ($request->filled('trigger')) $query->whereIn('trigger', ['ALL', strtoupper((string) $request->query('trigger'))]);
+        $campaigns = $query->orderByDesc('priority')->orderByDesc('startsAt')->limit(5)->get();
+        $packageIds = $campaigns->pluck('packageId')->filter()->unique()->values();
+        $packages = $packageIds->isEmpty() ? collect() : DB::table('Package')->whereIn('id', $packageIds)->get(['id', 'name', 'slug', 'monthlyPrice', 'yearlyPrice', 'currency'])->keyBy('id');
+        $couponCodes = $campaigns->pluck('couponCode')->filter()->unique()->values();
+        $coupons = $couponCodes->isEmpty() ? collect() : DB::table('Coupon')->whereIn('code', $couponCodes)->get(['code', 'discountType', 'discountValue', 'currency'])->keyBy('code');
+        $popupIds = $campaigns->pluck('popupTemplateId')->filter()->unique()->values();
+        $popups = $popupIds->isEmpty() ? collect() : DB::table('PopupTemplate')->whereIn('id', $popupIds)->get(['id', 'name', 'configuration', 'active'])->keyBy('id');
+        $firstName = optional($request->user())->name ? explode(' ', trim((string) $request->user()->name))[0] : '';
+        $result = $campaigns->map(function ($campaign) use ($packages, $coupons, $popups, $firstName): array {
+            $item = (array) $campaign;
+            if (strtolower((string) ($item['lightBackgroundColor'] ?? '')) === '#1b304d' && strtolower((string) ($item['lightTextColor'] ?? '')) === '#14243a') $item['lightBackgroundColor'] = '#eaf2ff';
+            $package = $campaign->packageId ? $packages->get($campaign->packageId) : null;
+            $coupon = $campaign->couponCode ? $coupons->get($campaign->couponCode) : null;
+            $original = (float) ($package->monthlyPrice ?? 0); $discount = (float) ($coupon->discountValue ?? 0); $percentage = ($coupon->discountType ?? null) === 'PERCENTAGE' ? $discount : ($original > 0 ? ($discount / $original) * 100 : 0);
+            $popup = $campaign->popupTemplateId ? $popups->get($campaign->popupTemplateId) : null;
+            $popupConfiguration = $popup ? json_decode((string) $popup->configuration, true) : null;
+            $item['popupTemplate'] = $popup ? ['id' => $popup->id, 'name' => $popup->name, 'configuration' => json_last_error() === JSON_ERROR_NONE ? $popupConfiguration : $popup->configuration, 'active' => (bool) $popup->active] : null;
+            $item['user'] = ['name' => $firstName]; $item['packageName'] = $package->name ?? ''; $item['packageSlug'] = $package->slug ?? ''; $item['originalPrice'] = $original ? number_format($original, 2, '.', '') : ''; $item['discountedPrice'] = number_format(($coupon->discountType ?? null) === 'PERCENTAGE' ? $original * (1 - $discount / 100) : max(0, $original - $discount), 2, '.', ''); $item['discountPercentage'] = $percentage ? (string) round($percentage) : ''; $item['currency'] = $coupon->currency ?? $package->currency ?? 'USD';
+            return $item;
+        });
+        if (!$request->filled('installationId') || $result->isEmpty()) return response()->json($result->values());
+        $events = DB::table('CampaignEvent')->where('installationId', trim((string) $request->query('installationId')))->whereIn('campaignId', $result->pluck('id'))->whereIn('eventType', ['IMPRESSION', 'CLICK', 'DISMISSED'])->orderByDesc('createdAt')->get(['campaignId', 'eventType', 'createdAt']);
+        $latest = []; $dismissed = [];
+        foreach ($events as $event) { $latest[$event->campaignId] ??= $event->createdAt; if ($event->eventType === 'DISMISSED') $dismissed[$event->campaignId] = true; }
+        return response()->json($result->filter(function (array $campaign) use ($latest, $dismissed, $now): bool {
+            if (!isset($latest[$campaign['id']])) return true;
+            $frequency = strtoupper((string) ($campaign['frequency'] ?? 'ONCE_PER_CAMPAIGN')); if (in_array($frequency, ['ONCE', 'ONCE_PER_CAMPAIGN'], true)) return !isset($dismissed[$campaign['id']]);
+            $elapsed = $now->timestamp - strtotime((string) $latest[$campaign['id']]); if (str_contains($frequency, 'DAY')) return $elapsed >= 86400; if (str_contains($frequency, 'WEEK')) return $elapsed >= 604800; return (int) ($campaign['cooldownMinutes'] ?? 0) <= 0 || $elapsed >= ((int) $campaign['cooldownMinutes'] * 60);
+        })->values());
     }
 
-    public function notifications(Request $request) { return DB::table('Notification')->where(function ($query): void { $query->whereNull('scheduledAt')->orWhere('scheduledAt', '<=', now()); })->where(function ($query): void { $query->whereNull('expiresAt')->orWhere('expiresAt', '>', now()); })->when($request->query('audience'), fn ($query, $audience) => $query->whereIn('targetAudience', ['EVERYONE', strtoupper((string) $audience)]))->orderByDesc('createdAt')->limit(50)->get(); }
+    public function notifications(Request $request)
+    {
+        $audiences = array_values(array_filter(array_map(fn ($value) => strtoupper(trim($value)), explode(',', (string) $request->query('audience', '')))));
+        $rows = DB::table('Notification as notification')->leftJoin('Campaign as campaign', 'campaign.id', '=', 'notification.campaignId')->leftJoin('PopupTemplate as popup', 'popup.id', '=', 'campaign.popupTemplateId')
+            ->where(fn ($query) => $query->whereNull('notification.scheduledAt')->orWhere('notification.scheduledAt', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('notification.expiresAt')->orWhere('notification.expiresAt', '>', now()))
+            ->when($audiences !== [], fn ($query) => $query->whereIn('notification.targetAudience', array_values(array_unique(array_merge(['EVERYONE'], $audiences)))))
+            ->orderByDesc('notification.createdAt')->limit(50)->get(['notification.id', 'notification.title', 'notification.body', 'notification.campaignId', 'notification.couponCode', 'notification.ctaLabel', 'notification.targetAudience', 'notification.expiresAt', 'notification.scheduledAt', 'notification.createdAt', 'campaign.publicTitle as campaignPublicTitle', 'campaign.description as campaignDescription', 'campaign.imageUrl as campaignImageUrl', 'campaign.couponCode as campaignCouponCode', 'campaign.ctaLabel as campaignCtaLabel', 'popup.id as popupId', 'popup.name as popupName', 'popup.configuration as popupConfiguration', 'popup.active as popupActive']);
+        return response()->json($rows->map(function ($row): array {
+            $item = (array) $row;
+            $configuration = json_decode((string) $row->popupConfiguration, true);
+            $item['campaign'] = $row->campaignId ? ['id' => $row->campaignId, 'publicTitle' => $row->campaignPublicTitle, 'description' => $row->campaignDescription, 'imageUrl' => $row->campaignImageUrl, 'couponCode' => $row->campaignCouponCode, 'ctaLabel' => $row->campaignCtaLabel, 'popupTemplate' => $row->popupId ? ['id' => $row->popupId, 'name' => $row->popupName, 'configuration' => json_last_error() === JSON_ERROR_NONE ? $configuration : $row->popupConfiguration, 'active' => (bool) $row->popupActive] : null] : null;
+            foreach (['campaignPublicTitle', 'campaignDescription', 'campaignImageUrl', 'campaignCouponCode', 'campaignCtaLabel', 'popupId', 'popupName', 'popupConfiguration', 'popupActive'] as $key) unset($item[$key]);
+            return $item;
+        }));
+    }
 
     public function feedback(Request $request)
     {
         $data = $request->validate(['sentiment' => ['required', 'in:POSITIVE,NEGATIVE'], 'category' => ['nullable', 'string', 'max:120'], 'message' => ['nullable', 'string', 'max:2000'], 'installationId' => ['nullable', 'string', 'max:255']]);
+        if ($data['sentiment'] === 'NEGATIVE' && !empty($data['category']) && !in_array($data['category'], ['Slow connection', 'Unable to connect', 'Location unavailable', 'Extension issue', 'Other'], true)) return response()->json(['recorded' => false]);
         $id = (string) Str::uuid();
-        DB::table('Feedback')->insert(['id' => $id, 'sentiment' => $data['sentiment'], 'category' => $data['category'] ?? null, 'message' => $data['message'] ?? null, 'installationId' => $data['installationId'] ?? null, 'reviewed' => false, 'resolved' => false, 'createdAt' => now(), 'updatedAt' => now()]);
+        DB::table('Feedback')->insert(['id' => $id, 'userId' => optional($request->user())->id, 'sentiment' => $data['sentiment'], 'category' => $data['category'] ?? null, 'message' => $data['message'] ?? null, 'installationId' => $data['installationId'] ?? null, 'reviewed' => false, 'resolved' => false, 'createdAt' => now(), 'updatedAt' => now()]);
         return response()->json(['recorded' => true, 'feedback' => ['id' => $id, 'sentiment' => $data['sentiment'], 'createdAt' => now()]], 201);
     }
 
@@ -50,7 +118,11 @@ class ConfigController
     {
         $data = $request->validate(['campaignId' => ['required', 'string'], 'eventType' => ['required', 'in:IMPRESSION,CLICK,DISMISSED,CHECKOUT_STARTED'], 'installationId' => ['nullable', 'string', 'max:255'], 'metadata' => ['nullable', 'array']]);
         if (!DB::table('Campaign')->where('id', $data['campaignId'])->exists()) return response()->json(['recorded' => false]);
-        DB::table('CampaignEvent')->insert(['id' => (string) Str::uuid(), 'campaignId' => $data['campaignId'], 'installationId' => $data['installationId'] ?? null, 'eventType' => $data['eventType'], 'metadata' => isset($data['metadata']) ? json_encode($data['metadata']) : null, 'createdAt' => now()]);
+        DB::table('CampaignEvent')->insert(['id' => (string) Str::uuid(), 'campaignId' => $data['campaignId'], 'userId' => optional($request->user())->id, 'installationId' => $data['installationId'] ?? null, 'eventType' => $data['eventType'], 'metadata' => isset($data['metadata']) ? json_encode($data['metadata']) : null, 'createdAt' => now()]);
+        if ($data['eventType'] === 'DISMISSED') {
+            $campaign = DB::table('Campaign')->where('id', $data['campaignId'])->first(['id', 'publicTitle', 'description', 'imageUrl', 'couponCode', 'ctaLabel', 'endsAt']);
+            if ($campaign && !DB::table('Notification')->where('campaignId', $campaign->id)->where('title', 'Offer: '.$campaign->publicTitle)->exists()) DB::table('Notification')->insert(['id' => (string) Str::uuid(), 'title' => 'Offer: '.$campaign->publicTitle, 'body' => 'You can reopen this offer anytime from notifications.', 'campaignId' => $campaign->id, 'couponCode' => $campaign->couponCode, 'ctaLabel' => 'Open offer', 'targetAudience' => 'EVERYONE', 'expiresAt' => $campaign->endsAt, 'createdAt' => now()]);
+        }
         return response()->json(['recorded' => true]);
     }
 }
