@@ -306,6 +306,7 @@ class AdminController
         }
         if ($resource === 'proxy-servers') {
             $payload['passwordEncrypted'] = $this->encryptCredential((string) $request->input('password', ''));
+            unset($payload['password']);
         }
         $id = (string) Str::uuid(); $payload['id'] = $id;
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
@@ -365,6 +366,7 @@ class AdminController
         if ($resource === 'users' || $resource === 'admin-users') { if ($request->filled('password')) $payload['passwordHash'] = Hash::make((string) $request->input('password')); unset($payload['password']); }
         if ($resource === 'proxy-servers') {
             if ($request->filled('password')) $payload['passwordEncrypted'] = $this->encryptCredential((string) $request->input('password')); else unset($payload['passwordEncrypted']);
+            unset($payload['password']);
         }
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
         if ($resource !== 'notifications' && in_array($resource, ['campaigns', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) $payload['updatedAt'] = now();

@@ -18,4 +18,12 @@ class VeeproSchemaWriteCompatibilityTest extends TestCase
         $controller = file_get_contents(base_path('app/Http/Controllers/Api/V1/AdminController.php'));
         $this->assertStringContainsString('$resource !== \'notifications\'', $controller);
     }
+
+    public function test_proxy_password_is_removed_from_sql_payload_after_encryption(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Api/V1/AdminController.php'));
+
+        $this->assertGreaterThanOrEqual(2, substr_count($controller, "unset(\$payload['password']);"));
+        $this->assertStringContainsString("'passwordEncrypted'", $controller);
+    }
 }
