@@ -233,6 +233,22 @@ class AdminModuleController
             : redirect()->route('admin.module', 'email-smtp')->withErrors(['smtp' => 'SMTP test email failed.']);
     }
 
+    public function restoreEmailTemplate(string $id)
+    {
+        $response = app(\App\Http\Controllers\Api\V1\EmailController::class)->restoreTemplate($id);
+        return $response->getStatusCode() < 300
+            ? redirect()->route('admin.module', 'email-templates')->with('status', 'Email template restored.')
+            : redirect()->route('admin.module', 'email-templates')->withErrors(['template' => 'Email template could not be restored.']);
+    }
+
+    public function sendEmailTemplateTest(Request $request, string $id)
+    {
+        $response = app(\App\Http\Controllers\Api\V1\EmailController::class)->sendTemplateTest($request, $id);
+        return $response->getStatusCode() < 300
+            ? redirect()->route('admin.module', 'email-templates')->with('status', 'Template test email sent.')
+            : redirect()->route('admin.module', 'email-templates')->withErrors(['template' => 'Template test email failed.']);
+    }
+
     private function stripeSecret(): ?string
     {
         return env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
