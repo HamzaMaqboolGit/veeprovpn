@@ -68,7 +68,11 @@ class AdminController
 
     public function settings()
     {
-        return DB::table('GlobalSetting')->orderBy('key')->get()->map(function ($row) { if (preg_match('/secret|password|token|credential|apikey/i', (string) $row->key)) $row->value = null; return $row; });
+        return DB::table('GlobalSetting')->orderBy('key')->get()->map(function ($row) {
+            $decoded = json_decode((string) $row->value, true); $row->value = json_last_error() === JSON_ERROR_NONE ? $decoded : $row->value;
+            if ($this->isSecretSetting((string) $row->key)) $row->value = '••••••••';
+            return $row;
+        });
     }
 
     public function saveSettingsBatch(Request $request)
@@ -84,7 +88,7 @@ class AdminController
                 }
                 $value = is_string($setting['value']) ? $setting['value'] : json_encode($setting['value'], JSON_UNESCAPED_SLASHES);
                 if ($this->isSecretSetting($key)) $value = $this->encryptCredential((string) $value);
-                DB::table('GlobalSetting')->updateOrInsert(['key' => $key], ['value' => $value, 'updatedAt' => now()]);
+                DB::table('GlobalSetting')->updateOrInsert(['key' => $key], ['value' => json_encode($value, JSON_UNESCAPED_SLASHES), 'updatedAt' => now()]);
                 $saved[] = ['key' => $key, 'saved' => true];
             }
         });
@@ -96,6 +100,7 @@ class AdminController
         $mode = $request->input('mode') === 'live' ? 'live' : 'test';
         $envKey = $mode === 'live' ? 'STRIPE_LIVE_SECRET_KEY' : 'STRIPE_TEST_SECRET_KEY';
         $stored = DB::table('GlobalSetting')->where('key', $mode === 'live' ? 'Payments.liveSecretKey' : 'Payments.testSecretKey')->value('value');
+        $stored = $stored === null ? null : (json_decode((string) $stored, true) ?? $stored);
         $secret = ($stored ? $this->decryptCredential((string) $stored) : null) ?: (env($envKey) ?: env('STRIPE_SECRET_KEY'));
         if (!$secret) return response()->json(['message' => "Configure the {$mode} Stripe secret key first"], 422);
         if (!preg_match('/^sk_(test|live)_/', $secret)) return response()->json(['message' => 'Stripe secret key format is invalid'], 422);
@@ -186,7 +191,7 @@ class AdminController
         if ($this->isSecretSetting($data['key']) && (($data['value'] ?? null) === '••••••••' || ($data['value'] ?? null) === null)) return response()->json(['key' => $data['key'], 'saved' => $existing, 'unchanged' => true]);
         $value = is_string($data['value'] ?? null) ? $data['value'] : json_encode($data['value']);
         if ($this->isSecretSetting($data['key'])) $value = $this->encryptCredential((string) $value);
-        DB::table('GlobalSetting')->updateOrInsert(['key' => $data['key']], ['value' => $value, 'updatedAt' => now()]);
+        DB::table('GlobalSetting')->updateOrInsert(['key' => $data['key']], ['value' => json_encode($value, JSON_UNESCAPED_SLASHES), 'updatedAt' => now()]);
         return response()->json(['key' => $data['key']]);
     }
 
