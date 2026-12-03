@@ -26,4 +26,14 @@ class VeeproSchemaWriteCompatibilityTest extends TestCase
         $this->assertGreaterThanOrEqual(2, substr_count($controller, "unset(\$payload['password']);"));
         $this->assertStringContainsString("'passwordEncrypted'", $controller);
     }
+
+    public function test_blade_admin_archives_production_resources_instead_of_deleting_them(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Admin/AdminModuleController.php'));
+
+        $this->assertStringContainsString("if (\$module === 'packages')", $controller);
+        $this->assertStringContainsString("if (\$module === 'proxy-servers')", $controller);
+        $this->assertStringContainsString("if (\$module === 'coupon-codes')", $controller);
+        $this->assertStringContainsString("'enabled' => false, 'maintenance' => true", $controller);
+    }
 }

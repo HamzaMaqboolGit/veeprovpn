@@ -271,6 +271,26 @@ class AdminModuleController
             $this->audit('DELETE', $definition['table'], $id, $module);
             return redirect()->route('admin.module', $module)->with('status', 'Region removed.');
         }
+        if ($module === 'packages') {
+            abort_if(DB::table('Subscription')->where('packageId', $id)->whereIn('status', ['ACTIVE', 'TRIALING'])->exists(), 422, 'Package is assigned to active subscriptions and cannot be archived.');
+            $defaultValue = DB::table('GlobalSetting')->where('key', 'defaultFreePackageId')->value('value');
+            $defaultId = json_decode((string) $defaultValue, true);
+            $defaultId = json_last_error() === JSON_ERROR_NONE ? $defaultId : $defaultValue;
+            abort_if((string) $defaultId === $id, 422, 'Change the default free package before archiving it.');
+            $query->update(['active' => false]);
+            $this->audit('ARCHIVE', $definition['table'], $id, $module);
+            return redirect()->route('admin.module', $module)->with('status', 'Package archived.');
+        }
+        if ($module === 'proxy-servers') {
+            $query->update(['enabled' => false, 'maintenance' => true]);
+            $this->audit('ARCHIVE', $definition['table'], $id, $module);
+            return redirect()->route('admin.module', $module)->with('status', 'Proxy server archived.');
+        }
+        if ($module === 'coupon-codes') {
+            $query->update(['active' => false, 'updatedAt' => now()]);
+            $this->audit('ARCHIVE', $definition['table'], $id, $module);
+            return redirect()->route('admin.module', $module)->with('status', 'Coupon archived.');
+        }
         if (in_array($module, ['feature-manager', 'notifications', 'offers-campaigns'], true) && Schema::hasColumn($definition['table'], 'active')) {
             $query->update(['active' => false, ...($this->hasColumn($definition['table'], 'updatedAt') ? ['updatedAt' => now()] : [])]);
         } else {
