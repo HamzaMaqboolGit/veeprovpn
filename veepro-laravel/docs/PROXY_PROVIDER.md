@@ -2,14 +2,15 @@
 
 The preserved source contains `ProxyServer` and `ProxySession` tables but no
 provider SDK or authoritative egress/usage API. Laravel now provides a guarded
-allocation endpoint: it checks package server entitlements, probes the stored
-host and port, creates a `CONNECTING` session, and returns the decrypted
+allocation endpoint: it checks package server entitlements, performs a real
+HTTP CONNECT/SOCKS handshake against the stored endpoint, creates a
+`CONNECTED` session only after that handshake succeeds, and returns the decrypted
 short-lived proxy configuration only to an authenticated extension client. The
 MV3 worker applies the configuration and supplies credentials in memory.
 
 The API exposes connection status, allocation, and safe disconnect operations.
 It deliberately does not claim `CONNECTED` or verified egress based only on the
-TCP probe; a provider-specific health/egress confirmation is still required.
+handshake; a provider-specific health/egress confirmation is still required.
 
 Before enabling real connection behavior, provide and verify all of the
 following on an authorized test account:
