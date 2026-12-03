@@ -15,7 +15,8 @@
 9. Run `php artisan veepro:seed-geography` to add missing countries/regions without replacing existing rows.
 10. Create an administrator interactively: `php artisan veepro:admin-create admin@example.com --name="VEEPRO Admin"`.
 11. Run `php artisan optimize` after `.env` and migrations are final, then smoke-test `/`, `/api/v1/health`, and `/api/v1/health/database`.
-12. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.
+12. Run `php artisan veepro:proxy-check --json` to verify enabled proxy hosts and ports. It never prints proxy credentials; a non-zero exit means at least one enabled endpoint is unreachable.
+13. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.
 
 Runtime integrations read cached Laravel configuration after `optimize`: Stripe keys,
 the webhook secret, SMTP fallback values, `PROXY_CREDENTIALS_KEY`, and `BACKUP_DIR`
