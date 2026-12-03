@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Stripe\Exception\SignatureVerificationException;
+use Stripe\StripeClient;
+use UnexpectedValueException;
+
+class PaymentController
+{
+    public function checkout(Request $request)
+    {
+        $data = $request->validate(['packageSlug' => ['required', 'string'], 'billingCycle' => ['nullable', 'in:monthly,yearly'], 'couponCode' => ['nullable', 'string'], 'campaignId' => ['nullable', 'string'], 'installationId' => ['nullable', 'string']]);
+        $package = DB::table('Package')->where('slug', trim($data['packageSlug']))->where('active', true)->first();
+        if (!$package) return response()->json(['message' => 'Package is not available'], 422);
+        $cycle = $data['billingCycle'] ?? 'monthly';
+        $price = $cycle === 'yearly' ? $package->stripeYearlyPriceId : $package->stripeMonthlyPriceId;
+        if (!$price) return response()->json(['message' => 'This package has no Stripe price configured'], 503);
+        $stripe = $this->client();
+        if (!$stripe) return response()->json(['message' => 'Stripe is not configured'], 503);
+        $session = $stripe->checkout->sessions->create(['mode' => 'subscription', 'customer_email' => $request->user()->email, 'line_items' => [['price' => $price, 'quantity' => 1]], 'success_url' => env('STRIPE_SUCCESS_URL', config('app.url').'/?checkout=success'), 'cancel_url' => env('STRIPE_CANCEL_URL', config('app.url').'/?checkout=cancelled'), 'metadata' => array_filter(['userId' => $request->user()->id, 'packageSlug' => $package->slug, 'billingCycle' => $cycle, 'campaignId' => $data['campaignId'] ?? null, 'installationId' => $data['installationId'] ?? null])]);
+        return response()->json(['url' => $session->url]);
+    }
+
+    public function webhook(Request $request)
+    {
+        $secret = $this->secret();
+        $signing = env('STRIPE_WEBHOOK_SECRET');
+        if (!$secret || !$signing) return response()->json(['message' => 'Stripe webhook is not configured'], 503);
+        try { $event = \Stripe\Webhook::constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'), $signing); }
+        catch (UnexpectedValueException|SignatureVerificationException) { return response()->json(['message' => 'Invalid Stripe webhook signature'], 400); }
+        $existing = DB::table('StripeWebhookEvent')->where('eventId', $event->id)->first();
+        if ($existing?->processedAt) return response()->json(['received' => true, 'duplicate' => true]);
+        DB::table('StripeWebhookEvent')->updateOrInsert(['eventId' => $event->id], ['id' => $existing->id ?? (string) \Illuminate\Support\Str::uuid(), 'type' => $event->type, 'payload' => json_encode($event->toArray()), 'receivedAt' => now()]);
+        if ($event->type === 'checkout.session.completed') $this->completeCheckout($event->data->object);
+        if (in_array($event->type, ['customer.subscription.deleted', 'customer.subscription.updated'], true)) $this->syncSubscription($event->data->object);
+        DB::table('StripeWebhookEvent')->where('eventId', $event->id)->update(['processedAt' => now()]);
+        return response()->json(['received' => true]);
+    }
+
+    private function completeCheckout(object $session): void
+    {
+        $userId = $session->metadata->userId ?? null; $slug = $session->metadata->packageSlug ?? null;
+        $package = $slug ? DB::table('Package')->where('slug', $slug)->first() : null;
+        $subscriptionId = is_string($session->subscription ?? null) ? $session->subscription : ($session->subscription->id ?? null);
+        if (!$userId || !$package || !$subscriptionId) return;
+        $values = ['packageId' => $package->id, 'billingCycle' => ($session->metadata->billingCycle ?? 'monthly') === 'yearly' ? 'yearly' : 'monthly', 'stripeSubscriptionId' => $subscriptionId, 'stripeCustomerId' => is_string($session->customer ?? null) ? $session->customer : ($session->customer->id ?? null), 'status' => 'ACTIVE', 'canceledAt' => null];
+        $current = DB::table('Subscription')->where('userId', $userId)->whereIn('status', ['ACTIVE', 'TRIALING'])->orderByDesc('createdAt')->first();
+        if ($current) DB::table('Subscription')->where('id', $current->id)->update($values); else DB::table('Subscription')->insert(array_merge(['id' => (string) \Illuminate\Support\Str::uuid(), 'userId' => $userId, 'createdAt' => now()], $values));
+    }
+
+    private function syncSubscription(object $remote): void
+    {
+        $status = ['trialing' => 'TRIALING', 'active' => 'ACTIVE', 'past_due' => 'PAST_DUE', 'canceled' => 'CANCELED'][$remote->status] ?? 'EXPIRED';
+        DB::table('Subscription')->where('stripeSubscriptionId', $remote->id)->update(['status' => $status, 'canceledAt' => $status === 'CANCELED' ? now() : null]);
+    }
+
+    private function client(): ?StripeClient { $secret = $this->secret(); return $secret ? new StripeClient($secret) : null; }
+    private function secret(): ?string { return env('STRIPE_SECRET_KEY') ?: (env('APP_ENV') === 'production' ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY')); }
+}

@@ -1,0 +1,87 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\ConfigController;
+use App\Http\Controllers\Api\V1\AdminController;
+use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\EmailController;
+use App\Http\Middleware\VeeproDatabaseAvailable;
+
+Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
+    Route::get('/health', fn () => response()->json([
+        'status' => 'ok',
+        'service' => 'veepro-laravel',
+        'timestamp' => now()->toISOString(),
+    ]));
+    Route::middleware(VeeproDatabaseAvailable::class)->group(function (): void {
+        Route::post('/auth/register', [AuthController::class, 'register']);
+        Route::post('/auth/login', [AuthController::class, 'login']);
+        Route::post('/auth/guest', [AuthController::class, 'guest']);
+        Route::post('/auth/refresh', [AuthController::class, 'refresh']);
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::get('/packages', [CatalogController::class, 'packages']);
+        Route::get('/countries', [CatalogController::class, 'countries']);
+        Route::get('/regions', [CatalogController::class, 'regions']);
+        Route::get('/locations', [CatalogController::class, 'locations']);
+        Route::get('/config/public', [ConfigController::class, 'getPublic']);
+        Route::get('/features', [ConfigController::class, 'features']);
+        Route::get('/campaigns/active', [ConfigController::class, 'campaigns']);
+        Route::get('/notifications', [ConfigController::class, 'notifications']);
+        Route::post('/support-tickets', [ConfigController::class, 'supportTicket']);
+        Route::post('/campaigns/events', [ConfigController::class, 'campaignEvent']);
+        Route::post('/feedback', [ConfigController::class, 'feedback']);
+        Route::middleware('auth:sanctum')->group(function (): void {
+            Route::post('/auth/checkout', [PaymentController::class, 'checkout']);
+            Route::get('/auth/me', [AuthController::class, 'me']);
+            Route::post('/auth/me', [AuthController::class, 'me']);
+            Route::get('/auth/notifications/unread-count', [AuthController::class, 'unreadNotifications']);
+            Route::get('/auth/notifications', [AuthController::class, 'notifications']);
+            Route::post('/auth/notifications/read', [AuthController::class, 'markNotificationRead']);
+            Route::get('/auth/usage', [AuthController::class, 'usage']);
+            Route::get('/auth/entitlements', [AuthController::class, 'entitlements']);
+            Route::get('/auth/invoices', [AuthController::class, 'invoices']);
+            Route::get('/auth/invoices/{id}/receipt', [AuthController::class, 'invoiceReceipt']);
+            Route::post('/auth/subscription/cancel', [AuthController::class, 'cancelSubscription']);
+            Route::post('/auth/subscription/change', [AuthController::class, 'changeSubscription']);
+            Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+            Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
+            Route::get('/auth/sessions', [AuthController::class, 'sessions']);
+            Route::post('/auth/sessions/{id}/revoke', [AuthController::class, 'revokeSession']);
+            Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
+            Route::post('/auth/delete-account', [AuthController::class, 'deleteAccount']);
+            Route::middleware('admin')->prefix('admin')->group(function (): void {
+                Route::get('/locations', [CatalogController::class, 'adminLocations']);
+                Route::post('/packages', [CatalogController::class, 'createPackage']);
+                Route::put('/packages/{id}', [CatalogController::class, 'updatePackage']);
+                Route::delete('/packages/{id}', [CatalogController::class, 'archivePackage']);
+                Route::post('/locations', [CatalogController::class, 'createLocation']);
+                Route::put('/locations/{id}', [CatalogController::class, 'updateLocation']);
+                Route::delete('/locations/{id}', [CatalogController::class, 'archiveLocation']);
+                Route::get('/dashboard', [AdminController::class, 'dashboard']);
+                Route::get('/health', [AdminController::class, 'health']);
+                Route::get('/usage', [AdminController::class, 'usage']);
+                Route::get('/settings', [AdminController::class, 'settings']);
+                Route::post('/settings', [AdminController::class, 'saveSetting']);
+                foreach (['features', 'notifications', 'campaigns', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'roles', 'permissions', 'proxy-servers', 'users', 'admin-users'] as $resource) {
+                    Route::post('/'.$resource, [AdminController::class, 'store']);
+                    Route::put('/'.$resource.'/{id}', [AdminController::class, 'update']);
+                    Route::delete('/'.$resource.'/{id}', [AdminController::class, 'destroy']);
+                }
+                Route::post('/email/test-connection', [EmailController::class, 'testConnection']);
+                Route::post('/email/send-test', [EmailController::class, 'sendTest']);
+                Route::get('/campaigns/{id}/analytics', [AdminController::class, 'campaignAnalytics']);
+                Route::post('/popup-templates/{id}/duplicate', fn (string $id, AdminController $controller) => $controller->duplicate('popup-templates', $id));
+                Route::post('/popup-templates/{id}/activate', fn (string $id, AdminController $controller) => $controller->toggle('popup-templates', $id, true));
+                Route::post('/popup-templates/{id}/deactivate', fn (string $id, AdminController $controller) => $controller->toggle('popup-templates', $id, false));
+                Route::put('/roles/{id}/permissions', [AdminController::class, 'rolePermissions']);
+                Route::post('/support-tickets/{id}/messages', [AdminController::class, 'ticketMessages']);
+                foreach (['users', 'admin-users', 'subscriptions', 'payments', 'proxy-servers', 'features', 'notifications', 'feedback', 'campaigns', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'email-delivery-logs', 'audit-logs', 'roles', 'permissions'] as $resource) {
+                    Route::get('/'.$resource, [AdminController::class, 'index']);
+                }
+            });
+        });
+    });
+});
+Route::post('/v1/payments/stripe/webhook', [PaymentController::class, 'webhook']);

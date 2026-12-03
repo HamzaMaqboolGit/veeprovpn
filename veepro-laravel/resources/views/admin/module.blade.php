@@ -1,0 +1,4 @@
+@extends('layouts.admin', ['heading' => $title, 'title' => 'VEEPRO — '.$title])
+@section('content')
+<section class="resource-page"><div class="toolbar"><div><h2>{{ $title }}</h2><p>Live records from the legacy <code>{{ $table }}</code> MySQL table.</p></div><a class="secondary" href="{{ route('admin.module', ['module' => $module]) }}">Refresh</a></div><div class="admin-card table-card"><div class="admin-table-wrap"><table class="admin-table"><thead><tr>@if(count($rows))@foreach(array_keys((array) $rows->first()) as $column)<th>{{ $column }}</th>@endforeach @else<th>Records</th>@endif</tr></thead><tbody>@forelse($rows as $row)<tr>@foreach((array) $row as $value)<td>{{ is_scalar($value) || $value === null ? (string) ($value ?? '—') : json_encode($value) }}</td>@endforeach</tr>@empty<tr><td>No records found in this module.</td></tr>@endforelse</tbody></table></div></div></section>
+@endsection

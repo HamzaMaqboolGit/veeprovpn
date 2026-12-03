@@ -1,0 +1,3 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VEEPRO Admin Login</title><link rel="stylesheet" href="{{ asset('build/veepro-admin.css') }}"></head>
+<body class="admin-login">@vite(['resources/css/veepro-admin.css'])<form method="post" action="{{ route('admin.login.submit') }}" class="admin-login-card">@csrf<h1>VEEPRO</h1><p>Administrator sign in</p><label>Email<input type="email" name="email" value="{{ old('email') }}" required autofocus></label><label>Password<input type="password" name="password" required></label>@error('email')<div class="error-state">{{ $message }}</div>@enderror<button class="primary" type="submit">Sign in</button></form></body></html>

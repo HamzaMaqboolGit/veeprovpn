@@ -1,0 +1,28 @@
+# VEEPRO Laravel migration inventory
+
+This directory is a parallel replacement. The original NestJS, Next.js, Prisma, extension, and mobile files remain outside `veepro-laravel/` until acceptance testing is complete.
+
+## Current source modules and Laravel targets
+
+| Existing capability | Existing source | Laravel replacement target | Status |
+|---|---|---|---|
+| Authentication, registration, login, guest sessions, refresh, logout | `apps/api/src/auth/*` | Sanctum tokens, session guards, `AuthController`, policies | Core implementation present; compatibility tests pending |
+| Users, admin users, roles, permissions, sessions, devices | `apps/api/src/admin/admin.controller.ts`, Prisma schema | Explicit Eloquent models and policies for existing tables | Auth and core admin APIs present; compatibility testing pending |
+| Packages, features, locations, countries, regions, proxy servers | `apps/api/src/catalog/*`, `apps/api/src/admin/admin.controller.ts` | Catalog/admin controllers and Eloquent relationships | Public catalog and admin CRUD/action routes present; live-schema testing pending |
+| Subscriptions, checkout, invoices, payments, coupons, Stripe webhooks | `apps/api/src/auth/auth.controller.ts`, `payments.controller.ts` | Stripe PHP SDK, transactional webhook handlers | Checkout/webhook and subscription actions present; live Stripe acceptance pending |
+| Campaigns, popup templates, campaign events, notifications | `config.controller.ts`, `admin.controller.ts` | Campaign admin CRUD and `/api/v1/config/*` routes | Public and admin campaign/event/action routes present; live acceptance pending |
+| SMTP, templates, delivery logs, test email | `email.service.ts`, `email.controller.ts` | Laravel Mail, encrypted settings, delivery logging | SMTP test endpoints present; template delivery migration pending |
+| Support tickets, feedback, audit logs | admin/config controllers | Policies, form requests, Blade admin pages, API resources | Public/admin persistence routes present; full Blade CRUD conversion pending |
+| Usage, bandwidth, connection sessions | Prisma schema and auth/admin controllers | Eloquent services with proxy-provider adapter | Inventory complete; real provider compatibility still required |
+| Landing page and admin UI | `apps/extension/app/*` | Blade layouts/components with existing CSS/assets preserved | Blade shell and existing admin CSS compiled; module conversion pending |
+| Chrome extension MV3 client and worker | `apps/extension-client/*`, `apps/extension/public/*` | Keep extension client; change API base to Laravel `/api/v1` | Compatibility target defined |
+
+## Database compatibility
+
+The source schema contains 53 existing models/tables and two enums. Laravel must use explicit `$table` values because the schema uses Prisma-style PascalCase table names and camelCase columns. The preserved schema artifact is `database/sql/VEEPRO-database-schema.sql`.
+
+No destructive migration is permitted. Existing-database deployment runs only the additive Laravel migrations first, then `php artisan veepro:db-check` to require a real MySQL query, all legacy tables, framework support tables, and required system settings.
+
+## Initialization records
+
+The Laravel `VeeproSystemSeeder` now idempotently upserts `ADMIN` and `SUPER_ADMIN` roles, the permission catalog, global application/guest settings, free/plus/max packages, the default free package pointer, and system email templates. The geography seed still requires a separate non-destructive country/region importer. No seeder truncates or resets user, billing, proxy, or audit data.

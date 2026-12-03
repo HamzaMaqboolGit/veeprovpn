@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ $title ?? 'VEEPRO Admin' }}</title>
+    @vite(['resources/css/veepro-admin.css'])
+</head>
+<body class="admin-body">
+<div class="admin-shell">
+    <aside class="admin-sidebar">
+        <div class="admin-brand"><span class="shield">V</span><div><strong>VEEPRO</strong><small>Administration</small></div></div>
+        <nav class="admin-nav">
+            @foreach(['Dashboard', 'Users', 'Locations', 'Proxy Servers', 'Packages', 'Feature Manager', 'Payments', 'Subscriptions', 'Usage & Analytics', 'Notifications', 'Support Tickets', 'Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings', 'Database & Infrastructure', 'Backups & Restore', 'System Health', 'Admin Users', 'Roles & Permissions', 'Audit Logs', 'Offers & Campaigns', 'Coupon Codes', 'User Feedback'] as $item)
+                <a href="{{ $item === 'Dashboard' ? route('admin.dashboard') : route('admin.module', ['module' => \Illuminate\Support\Str::slug($item)]) }}" class="{{ $item === 'Dashboard' ? 'active' : '' }}">{{ $item }}</a>
+            @endforeach
+        </nav>
+        <form method="post" action="{{ route('admin.logout') }}" class="admin-logout">@csrf<button type="submit">Sign out</button></form>
+    </aside>
+    <main class="admin-main">
+        <header class="admin-topbar"><div><span class="admin-kicker">VEEPRO VPN</span><h1>{{ $heading ?? 'Dashboard' }}</h1></div><span class="admin-status">Production-compatible Laravel backend</span></header>
+        @yield('content')
+    </main>
+</div>
+</body>
+</html>

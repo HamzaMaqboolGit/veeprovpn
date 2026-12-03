@@ -1,0 +1,32 @@
+# VEEPRO Laravel deployment
+
+## Existing database
+
+1. Point the Hostinger document root at `veepro-laravel/public`.
+2. Copy `.env.example` to `.env` outside the public directory.
+3. Set `APP_KEY`, `APP_URL`, and the individual `DB_*` variables. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used.
+4. Run `composer install --no-dev --optimize-autoloader`.
+5. Run the additive Laravel migrations with `php artisan migrate --force`; these create only Laravel infrastructure tables (`sessions`, cache/jobs, and Sanctum tokens).
+6. Run `php artisan veepro:db-check --json` and require a real `SELECT 1` result before enabling traffic.
+7. Run `php artisan veepro:seed-system --force`; it only upserts missing roles, permissions, settings, and packages.
+8. Run `php artisan veepro:seed-geography` to add missing countries/regions without replacing existing rows.
+9. Create an administrator interactively: `php artisan veepro:admin-create admin@example.com --name="VEEPRO Admin"`.
+10. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.
+
+## Fresh installation
+
+Create an empty MySQL database and import `database/sql/VEEPRO-database-schema.sql`. The Laravel migrations then add only the framework support tables needed for sessions, queues/cache, and Sanctum tokens. Never import this file over an existing production database without a verified backup and an explicit migration plan.
+
+## Administrator initialization
+
+The bootstrap command prompts for the password, hashes it with Laravel's hasher, and upserts only the administrator role assignment. It never prints or stores the password in command arguments.
+
+## Cron
+
+Use Hostinger cron for scheduled work where persistent workers are unavailable:
+
+```text
+* * * * * cd /path/to/veepro-laravel && php artisan schedule:run >> /dev/null 2>&1
+```
+
+The original application remains outside this directory until API, admin, Stripe, SMTP, extension, and proxy acceptance tests pass. The current Laravel migration is not yet a production replacement; run the acceptance matrix before switching the Hostinger document root. No production connection was tested from this workspace.
