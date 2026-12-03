@@ -14,7 +14,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Laravel merges its framework connection defaults into the application
+        // config. VEEPRO is intentionally MySQL-only, so remove those unused
+        // drivers before any database manager or model can resolve a connection.
+        $mysql = config('database.connections.mysql');
+        config()->set('database.connections', ['mysql' => $mysql]);
     }
 
     /**
