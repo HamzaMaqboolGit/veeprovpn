@@ -16,4 +16,8 @@ class Subscription extends VeeproModel
             'updatedAt' => 'datetime',
         ];
     }
+
+    public function user() { return $this->belongsTo(User::class, 'userId', 'id'); }
+    public function package() { return $this->belongsTo(Package::class, 'packageId', 'id'); }
+    public function history() { return $this->hasMany(SubscriptionHistory::class, 'subscriptionId', 'id'); }
 }

@@ -35,4 +35,11 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(Role::class, 'UserRole', 'userId', 'roleId');
     }
+
+    public function subscriptions() { return $this->hasMany(Subscription::class, 'userId', 'id'); }
+    public function guestAccount() { return $this->hasOne(GuestAccount::class, 'userId', 'id'); }
+    public function sessions() { return $this->hasMany(Session::class, 'userId', 'id'); }
+    public function devices() { return $this->hasMany(Device::class, 'userId', 'id'); }
+    public function proxySessions() { return $this->hasMany(ProxySession::class, 'userId', 'id'); }
+    public function bandwidthUsage() { return $this->hasMany(BandwidthUsage::class, 'userId', 'id'); }
 }

@@ -10,4 +10,9 @@ class Location extends VeeproModel
     {
         return ['enabled' => 'boolean'];
     }
+
+    public function country() { return $this->belongsTo(Country::class, 'countryId', 'id'); }
+    public function region() { return $this->belongsTo(Region::class, 'regionId', 'id'); }
+    public function proxyServers() { return $this->hasMany(ProxyServer::class, 'locationId', 'id'); }
+    public function packages() { return $this->belongsToMany(Package::class, 'PackageLocation', 'locationId', 'packageId'); }
 }

@@ -14,4 +14,8 @@ class ProxyServer extends VeeproModel
             'lastCheckedAt' => 'datetime',
         ];
     }
+
+    public function location() { return $this->belongsTo(Location::class, 'locationId', 'id'); }
+    public function healthChecks() { return $this->hasMany(ServerHealth::class, 'serverId', 'id'); }
+    public function sessions() { return $this->hasMany(ProxySession::class, 'serverId', 'id'); }
 }

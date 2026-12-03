@@ -16,4 +16,7 @@ class Campaign extends VeeproModel
             'updatedAt' => 'datetime',
         ];
     }
+
+    public function events() { return $this->hasMany(CampaignEvent::class, 'campaignId', 'id'); }
+    public function package() { return $this->belongsTo(Package::class, 'packageId', 'id'); }
 }

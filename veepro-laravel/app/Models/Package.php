@@ -18,4 +18,8 @@ class Package extends VeeproModel
             'popular' => 'boolean',
         ];
     }
+
+    public function features() { return $this->belongsToMany(Feature::class, 'PackageFeature', 'packageId', 'featureId'); }
+    public function locations() { return $this->belongsToMany(Location::class, 'PackageLocation', 'packageId', 'locationId'); }
+    public function subscriptions() { return $this->hasMany(Subscription::class, 'packageId', 'id'); }
 }
