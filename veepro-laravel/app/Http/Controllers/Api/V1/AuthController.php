@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Services\VeeproAuthService;
+use App\Services\ProxyConnectionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,10 @@ use App\Models\User;
 
 class AuthController
 {
-    public function __construct(private readonly VeeproAuthService $auth) {}
+    public function __construct(
+        private readonly VeeproAuthService $auth,
+        private readonly ProxyConnectionService $proxyConnections,
+    ) {}
 
     public function register(Request $request): JsonResponse
     {
@@ -248,6 +252,15 @@ class AuthController
             'status' => $session?->status ?? 'DISCONNECTED',
             'session' => $session,
         ]);
+    }
+
+    public function connect(Request $request): JsonResponse
+    {
+        $data = $request->validate(['locationId' => ['nullable', 'string', 'exists:Location,id']]);
+        $result = $this->proxyConnections->connect($request->user(), $data['locationId'] ?? null);
+        $status = (int) ($result['status'] ?? 503);
+        unset($result['status']);
+        return response()->json($result, $status);
     }
 
     public function disconnectConnection(Request $request): JsonResponse

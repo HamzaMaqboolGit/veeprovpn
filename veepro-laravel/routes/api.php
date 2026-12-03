@@ -56,6 +56,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::delete('/auth/favorites/{locationId}', [AuthController::class, 'removeFavorite']);
             Route::get('/auth/usage', [AuthController::class, 'usage']);
             Route::get('/auth/connection', [AuthController::class, 'connectionStatus']);
+            Route::post('/auth/connection/connect', [AuthController::class, 'connect']);
             Route::post('/auth/connection/disconnect', [AuthController::class, 'disconnectConnection']);
             Route::get('/auth/entitlements', [AuthController::class, 'entitlements']);
             Route::get('/auth/invoices', [AuthController::class, 'invoices']);
