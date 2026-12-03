@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Stripe\StripeClient;
 
 class AdminModuleController
 {
@@ -158,6 +159,42 @@ class AdminModuleController
         DB::table('Feedback')->where('id', $id)->update([...$data, 'updatedAt' => now()]);
         $this->audit('UPDATE', 'Feedback', $id, 'user-feedback', $data);
         return redirect()->route('admin.module', 'user-feedback')->with('status', 'Feedback status updated.');
+    }
+
+    public function cancelSubscription(Request $request, string $id)
+    {
+        $subscription = DB::table('Subscription')->where('id', $id)->first();
+        $secret = $this->stripeSecret();
+        abort_unless($subscription?->stripeSubscriptionId && $secret, 422, 'Subscription is not linked to Stripe.');
+        $immediately = $request->boolean('immediately');
+        try {
+            $stripe = new StripeClient($secret);
+            if ($immediately) $stripe->subscriptions->cancel($subscription->stripeSubscriptionId);
+            else $stripe->subscriptions->update($subscription->stripeSubscriptionId, ['cancel_at_period_end' => true]);
+        } catch (\Throwable) {
+            return redirect()->route('admin.module', 'subscriptions')->withErrors(['subscription' => 'Stripe rejected the cancellation.']);
+        }
+        DB::table('Subscription')->where('id', $id)->update(['status' => $immediately ? 'CANCELED' : $subscription->status, 'canceledAt' => $immediately ? now() : $subscription->canceledAt]);
+        return redirect()->route('admin.module', 'subscriptions')->with('status', 'Subscription cancellation updated.');
+    }
+
+    public function resumeSubscription(string $id)
+    {
+        $subscription = DB::table('Subscription')->where('id', $id)->first();
+        $secret = $this->stripeSecret();
+        abort_unless($subscription?->stripeSubscriptionId && $secret, 422, 'Subscription is not linked to Stripe.');
+        try {
+            (new StripeClient($secret))->subscriptions->update($subscription->stripeSubscriptionId, ['cancel_at_period_end' => false]);
+        } catch (\Throwable) {
+            return redirect()->route('admin.module', 'subscriptions')->withErrors(['subscription' => 'Stripe rejected the resume request.']);
+        }
+        DB::table('Subscription')->where('id', $id)->update(['status' => 'ACTIVE', 'canceledAt' => null]);
+        return redirect()->route('admin.module', 'subscriptions')->with('status', 'Subscription resumed.');
+    }
+
+    private function stripeSecret(): ?string
+    {
+        return env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
     }
 
     public function store(Request $request, string $module)

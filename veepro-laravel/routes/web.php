@@ -34,5 +34,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/module/roles-permissions/{id}/permissions', [AdminModuleController::class, 'saveRolePermissions'])->name('module.permissions');
     Route::post('/module/support-tickets/{id}/messages', [AdminModuleController::class, 'addTicketMessage'])->name('module.ticket-message');
     Route::post('/module/user-feedback/{id}/status', [AdminModuleController::class, 'updateFeedback'])->name('module.feedback-status');
+    Route::post('/module/subscriptions/{id}/cancel', [AdminModuleController::class, 'cancelSubscription'])->name('module.subscription-cancel');
+    Route::post('/module/subscriptions/{id}/resume', [AdminModuleController::class, 'resumeSubscription'])->name('module.subscription-resume');
     Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
 });
