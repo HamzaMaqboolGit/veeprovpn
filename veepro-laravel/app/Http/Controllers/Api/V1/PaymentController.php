@@ -20,7 +20,23 @@ class PaymentController
         if (!$price) return response()->json(['message' => 'This package has no Stripe price configured'], 503);
         $stripe = $this->client();
         if (!$stripe) return response()->json(['message' => 'Stripe is not configured'], 503);
-        $session = $stripe->checkout->sessions->create(['mode' => 'subscription', 'customer_email' => $request->user()->email, 'line_items' => [['price' => $price, 'quantity' => 1]], 'success_url' => env('STRIPE_SUCCESS_URL', config('app.url').'/?checkout=success'), 'cancel_url' => env('STRIPE_CANCEL_URL', config('app.url').'/?checkout=cancelled'), 'metadata' => array_filter(['userId' => $request->user()->id, 'packageSlug' => $package->slug, 'billingCycle' => $cycle, 'campaignId' => $data['campaignId'] ?? null, 'installationId' => $data['installationId'] ?? null])]);
+        $discounts = [];
+        $couponId = null;
+        if (trim((string) ($data['couponCode'] ?? '')) !== '') {
+            $coupon = DB::table('Coupon')->where('code', strtoupper(trim($data['couponCode'])))->where('active', true)->where('startsAt', '<=', now())->where(fn ($query) => $query->whereNull('expiresAt')->orWhere('expiresAt', '>', now()))->first();
+            if (!$coupon) return response()->json(['message' => 'Coupon is expired or invalid'], 422);
+            $packageIds = $this->jsonList($coupon->packageIds ?? null);
+            if ($packageIds !== [] && !in_array($package->id, $packageIds, true)) return response()->json(['message' => 'Coupon is not valid for this package'], 422);
+            $billingCycles = $this->jsonList($coupon->billingCycles ?? null);
+            if ($billingCycles !== [] && !in_array($cycle, $billingCycles, true)) return response()->json(['message' => 'Coupon is not valid for this billing cycle'], 422);
+            if ($coupon->maxRedemptions !== null && DB::table('CouponRedemption')->where('couponId', $coupon->id)->count() >= (int) $coupon->maxRedemptions) return response()->json(['message' => 'Coupon redemption limit reached'], 422);
+            if (DB::table('CouponRedemption')->where('couponId', $coupon->id)->where('userId', $request->user()->id)->count() >= (int) ($coupon->maxPerCustomer ?? 1)) return response()->json(['message' => 'Coupon has already been redeemed for this account'], 422);
+            if ((bool) $coupon->firstTimeOnly && DB::table('Payment')->where('userId', $request->user()->id)->where('status', 'succeeded')->exists()) return response()->json(['message' => 'This coupon is available to first-time customers only'], 422);
+            if (!$coupon->stripePromotionCodeId) return response()->json(['message' => 'Coupon is not linked to Stripe'], 503);
+            $couponId = $coupon->id;
+            $discounts = [['promotion_code' => $coupon->stripePromotionCodeId]];
+        }
+        $session = $stripe->checkout->sessions->create(['mode' => 'subscription', 'customer_email' => $request->user()->email, 'line_items' => [['price' => $price, 'quantity' => 1]], 'discounts' => $discounts, 'success_url' => env('STRIPE_SUCCESS_URL', config('app.url').'/?checkout=success'), 'cancel_url' => env('STRIPE_CANCEL_URL', config('app.url').'/?checkout=cancelled'), 'metadata' => array_filter(['userId' => $request->user()->id, 'packageSlug' => $package->slug, 'billingCycle' => $cycle, 'couponId' => $couponId, 'campaignId' => $data['campaignId'] ?? null, 'installationId' => $data['installationId'] ?? null])]);
         return response()->json(['url' => $session->url]);
     }
 
@@ -95,4 +111,11 @@ class PaymentController
 
     private function client(): ?StripeClient { $secret = $this->secret(); return $secret ? new StripeClient($secret) : null; }
     private function secret(): ?string { return env('STRIPE_SECRET_KEY') ?: (env('APP_ENV') === 'production' ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY')); }
+    private function jsonList(mixed $value): array
+    {
+        if (is_array($value)) return array_values(array_filter($value, 'is_string'));
+        if (!is_string($value) || trim($value) === '') return [];
+        $decoded = json_decode($value, true);
+        return is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+    }
 }
