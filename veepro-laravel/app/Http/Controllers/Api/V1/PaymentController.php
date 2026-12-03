@@ -49,6 +49,41 @@ class PaymentController
         $values = ['packageId' => $package->id, 'billingCycle' => ($session->metadata->billingCycle ?? 'monthly') === 'yearly' ? 'yearly' : 'monthly', 'stripeSubscriptionId' => $subscriptionId, 'stripeCustomerId' => is_string($session->customer ?? null) ? $session->customer : ($session->customer->id ?? null), 'status' => 'ACTIVE', 'canceledAt' => null];
         $current = DB::table('Subscription')->where('userId', $userId)->whereIn('status', ['ACTIVE', 'TRIALING'])->orderByDesc('createdAt')->first();
         if ($current) DB::table('Subscription')->where('id', $current->id)->update($values); else DB::table('Subscription')->insert(array_merge(['id' => (string) \Illuminate\Support\Str::uuid(), 'userId' => $userId, 'createdAt' => now()], $values));
+
+        $couponId = $session->metadata->couponId ?? null;
+        if ($couponId && DB::table('Coupon')->where('id', $couponId)->exists()) {
+            DB::table('CouponRedemption')->insertOrIgnore([
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'couponId' => $couponId,
+                'userId' => $userId,
+                'installationId' => $session->metadata->installationId ?? null,
+                'stripeCheckoutSessionId' => $session->id ?? null,
+                'redeemedAt' => now(),
+            ]);
+        }
+
+        $campaignId = $session->metadata->campaignId ?? null;
+        $checkoutSessionId = (string) ($session->id ?? '');
+        $alreadyRecorded = $checkoutSessionId !== '' && DB::table('CampaignEvent')
+            ->where('campaignId', $campaignId)
+            ->where('eventType', 'PURCHASED')
+            ->whereJsonContains('metadata->checkoutSessionId', $checkoutSessionId)
+            ->exists();
+        if ($campaignId && !$alreadyRecorded && DB::table('Campaign')->where('id', $campaignId)->exists()) {
+            DB::table('CampaignEvent')->insert([
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'campaignId' => $campaignId,
+                'userId' => $userId,
+                'installationId' => $session->metadata->installationId ?? null,
+                'eventType' => 'PURCHASED',
+                'metadata' => json_encode([
+                    'amount' => isset($session->amount_total) ? ((float) $session->amount_total / 100) : 0,
+                    'currency' => $session->currency ?? null,
+                    'checkoutSessionId' => $checkoutSessionId ?: null,
+                ], JSON_UNESCAPED_SLASHES),
+                'createdAt' => now(),
+            ]);
+        }
     }
 
     private function syncSubscription(object $remote): void
