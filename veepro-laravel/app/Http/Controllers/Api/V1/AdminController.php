@@ -37,6 +37,23 @@ class AdminController
                 ->orderByDesc('subscription.createdAt')->limit(100)
                 ->get(['subscription.*', 'user.email as userEmail', 'user.name as userName', 'package.name as packageName', 'package.monthlyPrice', 'package.currency']);
         }
+        if ($resource === 'support-tickets') {
+            $tickets = DB::table('SupportTicket')->orderByDesc('updatedAt')->limit(200)->get();
+            $tickets->each(function (object $ticket): void {
+                $ticket->messages = DB::table('TicketMessage')->where('ticketId', $ticket->id)->orderBy('createdAt')->get();
+            });
+            return $tickets;
+        }
+        if ($resource === 'audit-logs') {
+            $query = DB::table('AuditLog')->orderByDesc('createdAt')->limit(200);
+            if ($request->filled('action')) $query->where('action', 'like', '%'.trim((string) $request->query('action')).'%');
+            if ($request->filled('module')) $query->where('entity', 'like', '%'.trim((string) $request->query('module')).'%');
+            if ($request->filled('search')) $query->where(fn ($builder) => $builder->where('action', 'like', '%'.trim((string) $request->query('search')).'%')->orWhere('entity', 'like', '%'.trim((string) $request->query('search')).'%')->orWhere('entityId', 'like', '%'.trim((string) $request->query('search')).'%'));
+            return $query->get();
+        }
+        if ($resource === 'email-delivery-logs') {
+            return DB::table('EmailDeliveryLog')->when($request->filled('templateId'), fn ($query) => $query->where('templateId', $request->query('templateId')))->orderByDesc('createdAt')->limit(100)->get();
+        }
         $table = self::TABLES[$resource];
         $query = DB::table($table);
         if ($resource === 'admin-users') $query->whereIn('id', fn ($q) => $q->select('userId')->from('UserRole'));
@@ -362,7 +379,13 @@ class AdminController
     {
         abort_unless(DB::table('Campaign')->where('id', $id)->exists(), 404);
         $events = DB::table('CampaignEvent')->where('campaignId', $id)->select('eventType', DB::raw('COUNT(*) as count'))->groupBy('eventType')->pluck('count', 'eventType');
-        return response()->json(['campaignId' => $id, 'impressions' => (int) ($events['IMPRESSION'] ?? 0), 'clicks' => (int) ($events['CLICK'] ?? 0), 'dismissals' => (int) ($events['DISMISSED'] ?? 0), 'checkoutStarts' => (int) ($events['CHECKOUT_STARTED'] ?? 0), 'events' => $events]);
+        $purchases = (int) ($events['PURCHASED'] ?? 0);
+        $impressions = (int) ($events['IMPRESSION'] ?? 0);
+        $revenue = DB::table('CampaignEvent')->where('campaignId', $id)->where('eventType', 'PURCHASED')->get(['metadata'])->sum(function (object $event): float {
+            $metadata = json_decode((string) $event->metadata, true);
+            return is_array($metadata) && is_numeric($metadata['amount'] ?? null) ? (float) $metadata['amount'] : 0.0;
+        });
+        return response()->json(['campaignId' => $id, 'impressions' => $impressions, 'clicks' => (int) ($events['CLICK'] ?? 0), 'dismissals' => (int) ($events['DISMISSED'] ?? 0), 'checkoutStarts' => (int) ($events['CHECKOUT_STARTED'] ?? 0), 'successfulPurchases' => $purchases, 'attributedRevenue' => $revenue, 'conversionRate' => $impressions ? round($purchases / $impressions * 100, 2) : 0, 'events' => $events]);
     }
 
     public function toggle(string $resource, string $id, bool $active)
