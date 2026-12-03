@@ -17,7 +17,7 @@ This matrix is intentionally evidence-based. A local build is not treated as pro
 | Stripe Checkout/webhooks | `PaymentController` | Code present; real Stripe test pending |
 | SMTP delivery | `EmailController`, encrypted DB settings | Code present; real SMTP test pending |
 | Campaigns/notifications | Config/admin controllers and campaign event storage | Code present; live acceptance pending |
-| Proxy authorization/connection | Legacy source currently returns `SETUP_REQUIRED` without provider authorization | Provider contract and real connection still required |
+| Proxy authorization/connection | Laravel allocates entitled `ProxyServer` rows after TCP reachability and the MV3 worker applies HTTP/SOCKS settings | Verify browser egress, release semantics, provider telemetry and real usage accounting |
 | Hostinger PHP deployment | `docs/DEPLOYMENT.md`, `.hostinger/site.json`, `VeeproDeploymentArtifactTest` | PHP target, public entrypoint, rewrite rules, and compiled assets verified locally; Hostinger cutover not executed |
 
 ## Required production evidence before cutover
