@@ -20,11 +20,11 @@ class VeeproAdminCreate extends Command
         $password = $this->secret('Administrator password (12+ characters)');
         if (! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen((string) $password) < 12) { $this->error('Provide a valid email and a password of at least 12 characters.'); return self::INVALID; }
         $roleId = (string) (DB::table('Role')->where('name', 'SUPER_ADMIN')->value('id') ?: Str::random(25));
-        DB::table('Role')->upsert(['id' => $roleId, 'name' => 'SUPER_ADMIN'], ['name'], []);
+        DB::table('Role')->upsert([['id' => $roleId, 'name' => 'SUPER_ADMIN']], ['name'], []);
         $user = User::query()->where('email', $email)->first();
         if ($user) $user->forceFill(['name' => $name, 'passwordHash' => Hash::make($password), 'emailVerifiedAt' => now(), 'updatedAt' => now()])->save();
         else $user = User::query()->create(['id' => Str::random(25), 'email' => $email, 'name' => $name, 'passwordHash' => Hash::make($password), 'emailVerifiedAt' => now(), 'createdAt' => now(), 'updatedAt' => now()]);
-        DB::table('UserRole')->upsert(['userId' => $user->id, 'roleId' => $roleId], ['userId', 'roleId'], []);
+        DB::table('UserRole')->upsert([['userId' => $user->id, 'roleId' => $roleId]], ['userId', 'roleId'], []);
         $this->info("Administrator ready: {$email}");
         return self::SUCCESS;
     }
