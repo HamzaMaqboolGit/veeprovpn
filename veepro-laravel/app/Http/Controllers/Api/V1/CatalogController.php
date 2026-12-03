@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use Illuminate\Http\JsonResponse;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -119,4 +120,15 @@ class CatalogController
     public function updateLocation(Request $request, string $id): JsonResponse { $data = $request->validate(['name' => ['sometimes', 'string', 'max:191'], 'city' => ['sometimes', 'string', 'max:191'], 'code' => ['sometimes', 'string', 'max:191'], 'countryId' => ['sometimes', 'string'], 'regionId' => ['sometimes', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer']]); abort_unless(DB::table('Location')->where('id', $id)->exists(), 404); DB::table('Location')->where('id', $id)->update($data); return response()->json(DB::table('Location')->where('id', $id)->first()); }
 
     public function archiveLocation(string $id): JsonResponse { abort_unless(DB::table('Location')->where('id', $id)->exists(), 404); DB::table('Location')->where('id', $id)->update(['enabled' => false]); return response()->json(['id' => $id, 'enabled' => false]); }
+
+    public function deleteLocation(string $id): JsonResponse
+    {
+        abort_unless(DB::table('Location')->where('id', $id)->exists(), 404);
+        try {
+            DB::table('Location')->where('id', $id)->delete();
+        } catch (QueryException) {
+            return response()->json(['message' => 'Reassign dependent proxy servers before deleting this location.'], 409);
+        }
+        return response()->json(['id' => $id]);
+    }
 }

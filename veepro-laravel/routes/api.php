@@ -80,7 +80,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 Route::delete('/packages/{id}', [CatalogController::class, 'archivePackage']);
                 Route::post('/locations', [CatalogController::class, 'createLocation']);
                 Route::put('/locations/{id}', [CatalogController::class, 'updateLocation']);
-                Route::delete('/locations/{id}', [CatalogController::class, 'archiveLocation']);
+                Route::delete('/locations/{id}', [CatalogController::class, 'deleteLocation'])->name('admin.locations.delete');
                 Route::get('/dashboard', [AdminController::class, 'dashboard']);
                 Route::get('/health', [AdminController::class, 'serviceHealth']);
                 Route::get('/usage', [AdminController::class, 'usage']);
