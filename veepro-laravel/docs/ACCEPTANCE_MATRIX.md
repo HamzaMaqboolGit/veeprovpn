@@ -6,7 +6,7 @@ This matrix is intentionally evidence-based. A local build is not treated as pro
 |---|---|---|
 | Laravel application boots | `php artisan test`, root feature test | Passed locally: 17 tests / 399 assertions |
 | Production assets compile | `npm run build`, committed `public/build/` manifest and files | Passed locally; PHP-only deployment artifact is committed |
-| API route parity foundation | `php artisan route:list --path=api/v1`, `VeeproApiContractTest` | 161 routes present; legacy route assertions pass; Stripe webhook is database-guarded |
+| API route parity foundation | `php artisan route:list --path=api/v1`, `VeeproApiContractTest` | 162 routes present; legacy route assertions pass; Stripe webhook is database-guarded |
 | Legacy SQL preserved | `database/sql/VEEPRO-database-schema.sql`, original Prisma schema inventory | Exact 53-model/53-table match; no missing or extra legacy tables |
 | Non-destructive existing-DB migration | `2026_12_03_000000_verify_veepro_compatibility.php` | Additive only |
 | Real MySQL authentication | `php artisan veepro:db-check --json` against Hostinger | Not run from this workspace |
