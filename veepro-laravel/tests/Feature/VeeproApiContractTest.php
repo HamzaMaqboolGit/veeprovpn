@@ -176,6 +176,15 @@ class VeeproApiContractTest extends TestCase
             'GET api/v1/admin/regions',
         ];
 
+        $webhookRoute = collect(Route::getRoutes()->getRoutes())
+            ->first(fn ($route) => $route->uri() === 'api/v1/payments/stripe/webhook' && in_array('POST', $route->methods(), true));
+        $this->assertNotNull($webhookRoute);
+        $this->assertContains(
+            \App\Http\Middleware\VeeproDatabaseAvailable::class,
+            $webhookRoute->gatherMiddleware(),
+            'Stripe webhook must return a retryable 503 when MySQL is unavailable.'
+        );
+
         foreach ($required as $route) {
             $this->assertContains($route, $registered, 'Missing API contract route: '.$route);
         }

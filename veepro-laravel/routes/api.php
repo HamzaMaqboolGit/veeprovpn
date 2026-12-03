@@ -129,4 +129,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         });
     });
 });
-Route::post('/v1/payments/stripe/webhook', [PaymentController::class, 'webhook']);
+// Stripe webhooks write idempotency, subscription, payment and campaign rows.
+// Keep the dependency guard on this route even though it sits outside the
+// authenticated API group: Stripe must receive an explicit retryable 503 when
+// MySQL is unavailable, rather than a framework 500 or a partial write.
+Route::post('/v1/payments/stripe/webhook', [PaymentController::class, 'webhook'])
+    ->middleware(VeeproDatabaseAvailable::class);
