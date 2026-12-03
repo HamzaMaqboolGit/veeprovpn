@@ -11,11 +11,20 @@ This directory is a parallel replacement. The original NestJS, Next.js, Prisma, 
 | Packages, features, locations, countries, regions, proxy servers | `apps/api/src/catalog/*`, `apps/api/src/admin/admin.controller.ts` | Catalog/admin controllers and Eloquent relationships | Public catalog and admin CRUD/action routes present; live-schema testing pending |
 | Subscriptions, checkout, invoices, payments, coupons, Stripe webhooks | `apps/api/src/auth/auth.controller.ts`, `payments.controller.ts` | Stripe PHP SDK, transactional webhook handlers | Checkout/webhook and subscription actions present; live Stripe acceptance pending |
 | Campaigns, popup templates, campaign events, notifications | `config.controller.ts`, `admin.controller.ts` | Campaign admin CRUD and `/api/v1/config/*` routes | Public and admin campaign/event/action routes present; live acceptance pending |
-| SMTP, templates, delivery logs, test email | `email.service.ts`, `email.controller.ts` | Laravel Mail, encrypted settings, delivery logging | SMTP test endpoints present; template delivery migration pending |
+| SMTP, templates, delivery logs, test email | `email.service.ts`, `email.controller.ts` | Laravel Mail, encrypted settings, delivery logging | SMTP test endpoints present; template delivery and live SMTP acceptance pending |
 | Support tickets, feedback, audit logs | admin/config controllers | Policies, form requests, Blade admin pages, API resources | Public/admin persistence routes present; full Blade CRUD conversion pending |
-| Usage, bandwidth, connection sessions | Prisma schema and auth/admin controllers | Eloquent services with proxy-provider adapter | Inventory complete; real provider compatibility still required |
-| Landing page and admin UI | `apps/extension/app/*` | Blade layouts/components with existing CSS/assets preserved | Blade shell and existing admin CSS compiled; module conversion pending |
-| Chrome extension MV3 client and worker | `apps/extension-client/*`, `apps/extension/public/*` | Keep extension client; change API base to Laravel `/api/v1` | Compatibility target defined |
+| Usage, bandwidth, connection sessions | Prisma schema and auth/admin controllers | Eloquent services with proxy-provider adapter | Read/admin usage foundation present; real provider compatibility still required |
+| Landing page and admin UI | `apps/extension/app/*` | Blade layouts/components with existing CSS/assets preserved | Blade landing/admin shell and CSS compiled; full page-by-page behavior conversion pending |
+| Chrome extension MV3 client and worker | `apps/extension-client/*`, `apps/extension/public/*` | Keep extension client; change API base to Laravel `/api/v1` | API route parity foundation present; extension integration and proxy acceptance pending |
+
+## Explicit remaining gates
+
+- Run `veepro:db-check --json` with the real Hostinger MySQL credentials and confirm every required table/settings check succeeds.
+- Execute authenticated extension/admin contract tests against that database without modifying production records.
+- Verify Stripe test/live mode with real server-side keys, webhook signatures, subscription changes, cancellation and resume.
+- Verify SMTP delivery and email-template logging.
+- Verify the real proxy provider authorization, connection sessions and usage accounting; the original extension currently reports `SETUP_REQUIRED` rather than applying a proxy without authorized backend configuration.
+- Finish page-by-page Blade conversion and responsive acceptance against the existing admin design.
 
 ## Database compatibility
 
