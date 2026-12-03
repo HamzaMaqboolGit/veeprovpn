@@ -1,0 +1,49 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\AdminModuleController;
+use Tests\TestCase;
+
+class VeeproAdminModulesTest extends TestCase
+{
+    public function test_every_sidebar_module_has_a_registered_legacy_table(): void
+    {
+        $reflection = new \ReflectionClass(AdminModuleController::class);
+        $modules = $reflection->getReflectionConstant('MODULES')?->getValue();
+
+        $this->assertIsArray($modules);
+        $expected = [
+            'users', 'locations', 'proxy-servers', 'packages', 'feature-manager',
+            'payments', 'subscriptions', 'usage-analytics', 'notifications',
+            'support-tickets', 'appearance', 'vpn-settings', 'integrations',
+            'email-smtp', 'email-templates', 'general-settings',
+            'database-infrastructure', 'backups-restore', 'system-health',
+            'admin-users', 'roles-permissions', 'audit-logs', 'offers-campaigns',
+            'coupon-codes', 'user-feedback', 'guest-accounts', 'devices',
+            'invoices', 'refunds', 'proxy-sessions', 'server-health',
+            'usage-records', 'campaign-events', 'coupon-redemptions',
+            'email-delivery-logs', 'login-attempts', 'stripe-webhook-events',
+        ];
+        sort($expected);
+        $actual = array_values(array_intersect(array_keys($modules), [
+            'users', 'locations', 'proxy-servers', 'packages', 'feature-manager',
+            'payments', 'subscriptions', 'usage-analytics', 'notifications',
+            'support-tickets', 'appearance', 'vpn-settings', 'integrations',
+            'email-smtp', 'email-templates', 'general-settings',
+            'database-infrastructure', 'backups-restore', 'system-health',
+            'admin-users', 'roles-permissions', 'audit-logs', 'offers-campaigns',
+            'coupon-codes', 'user-feedback', 'guest-accounts', 'devices',
+            'invoices', 'refunds', 'proxy-sessions', 'server-health',
+            'usage-records', 'campaign-events', 'coupon-redemptions',
+            'email-delivery-logs', 'login-attempts', 'stripe-webhook-events',
+        ]));
+        sort($actual);
+        $this->assertSame($expected, $actual);
+
+        foreach ($modules as $definition) {
+            $this->assertArrayHasKey('table', $definition);
+            $this->assertArrayHasKey('title', $definition);
+        }
+    }
+}

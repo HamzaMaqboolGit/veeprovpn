@@ -10,7 +10,46 @@ use Illuminate\Support\Str;
 class AdminModuleController
 {
     private const MODULES = [
-        'guest-accounts' => ['title' => 'Guest Accounts', 'table' => 'GuestAccount'], 'devices' => ['title' => 'Devices', 'table' => 'Device'], 'invoices' => ['title' => 'Invoices', 'table' => 'Invoice'], 'refunds' => ['title' => 'Refunds', 'table' => 'Refund'], 'proxy-sessions' => ['title' => 'Connection Sessions', 'table' => 'ProxySession'], 'server-health' => ['title' => 'Server Health', 'table' => 'ServerHealth'], 'usage-records' => ['title' => 'Usage Records', 'table' => 'UsageRecord'], 'campaign-events' => ['title' => 'Campaign Events', 'table' => 'CampaignEvent'], 'coupon-redemptions' => ['title' => 'Coupon Redemptions', 'table' => 'CouponRedemption'], 'email-delivery-logs' => ['title' => 'Email Delivery Logs', 'table' => 'EmailDeliveryLog'], 'login-attempts' => ['title' => 'Login Attempts', 'table' => 'LoginAttempt'], 'stripe-webhook-events' => ['title' => 'Stripe Webhook Events', 'table' => 'StripeWebhookEvent'],
+        'users' => ['title' => 'Users', 'table' => 'User'],
+        'admin-users' => ['title' => 'Admin Users', 'table' => 'User'],
+        'guest-accounts' => ['title' => 'Guest Accounts', 'table' => 'GuestAccount'],
+        'devices' => ['title' => 'Devices', 'table' => 'Device'],
+        'locations' => ['title' => 'Locations', 'table' => 'Location'],
+        'countries' => ['title' => 'Countries', 'table' => 'Country'],
+        'regions' => ['title' => 'Regions', 'table' => 'Region'],
+        'proxy-servers' => ['title' => 'Proxy Servers', 'table' => 'ProxyServer'],
+        'proxy-sessions' => ['title' => 'Connection Sessions', 'table' => 'ProxySession'],
+        'server-health' => ['title' => 'Server Health', 'table' => 'ServerHealth'],
+        'packages' => ['title' => 'Packages', 'table' => 'Package'],
+        'feature-manager' => ['title' => 'Feature Manager', 'table' => 'Feature'],
+        'payments' => ['title' => 'Payments', 'table' => 'Payment'],
+        'subscriptions' => ['title' => 'Subscriptions', 'table' => 'Subscription'],
+        'invoices' => ['title' => 'Invoices', 'table' => 'Invoice'],
+        'refunds' => ['title' => 'Refunds', 'table' => 'Refund'],
+        'usage-analytics' => ['title' => 'Usage & Analytics', 'table' => 'UsageRecord'],
+        'usage-records' => ['title' => 'Usage Records', 'table' => 'UsageRecord'],
+        'bandwidth-usage' => ['title' => 'Bandwidth Usage', 'table' => 'BandwidthUsage'],
+        'notifications' => ['title' => 'Notifications', 'table' => 'Notification'],
+        'support-tickets' => ['title' => 'Support Tickets', 'table' => 'SupportTicket'],
+        'appearance' => ['title' => 'Appearance', 'table' => 'AppearanceSetting'],
+        'vpn-settings' => ['title' => 'VPN Settings', 'table' => 'GlobalSetting'],
+        'integrations' => ['title' => 'Integrations', 'table' => 'GlobalSetting'],
+        'email-smtp' => ['title' => 'Email & SMTP', 'table' => 'GlobalSetting'],
+        'email-templates' => ['title' => 'Email Templates', 'table' => 'EmailTemplate'],
+        'general-settings' => ['title' => 'General Settings', 'table' => 'GlobalSetting'],
+        'database-infrastructure' => ['title' => 'Database & Infrastructure', 'table' => 'ServerHealth'],
+        'backups-restore' => ['title' => 'Backups & Restore', 'table' => 'AuditLog'],
+        'system-health' => ['title' => 'System Health', 'table' => 'ServerHealth'],
+        'roles-permissions' => ['title' => 'Roles & Permissions', 'table' => 'Role'],
+        'audit-logs' => ['title' => 'Audit Logs', 'table' => 'AuditLog'],
+        'offers-campaigns' => ['title' => 'Offers & Campaigns', 'table' => 'Campaign'],
+        'coupon-codes' => ['title' => 'Coupon Codes', 'table' => 'Coupon'],
+        'coupon-redemptions' => ['title' => 'Coupon Redemptions', 'table' => 'CouponRedemption'],
+        'user-feedback' => ['title' => 'User Feedback', 'table' => 'Feedback'],
+        'campaign-events' => ['title' => 'Campaign Events', 'table' => 'CampaignEvent'],
+        'email-delivery-logs' => ['title' => 'Email Delivery Logs', 'table' => 'EmailDeliveryLog'],
+        'login-attempts' => ['title' => 'Login Attempts', 'table' => 'LoginAttempt'],
+        'stripe-webhook-events' => ['title' => 'Stripe Webhook Events', 'table' => 'StripeWebhookEvent'],
     ];
 
     /** Only these fields can be written from the Blade admin surface. */
@@ -269,6 +308,21 @@ class AdminModuleController
     private function moduleQuery(string $module, string $table)
     {
         $query = DB::table($table);
+        if ($table === 'GlobalSetting') {
+            $prefixes = [
+                'vpn-settings' => ['vpn', 'proxy'],
+                'integrations' => ['stripe', 'chrome', 'integration'],
+                'email-smtp' => ['mail', 'smtp', 'email'],
+                'general-settings' => ['app', 'guest', 'default', 'support'],
+            ][$module] ?? null;
+            if ($prefixes !== null) {
+                $query->where(function ($builder) use ($prefixes): void {
+                    foreach ($prefixes as $prefix) {
+                        $builder->orWhere('key', 'like', $prefix.'%');
+                    }
+                });
+            }
+        }
         if ($module === 'admin-users') {
             $query->whereExists(function ($roles): void {
                 $roles->selectRaw('1')
