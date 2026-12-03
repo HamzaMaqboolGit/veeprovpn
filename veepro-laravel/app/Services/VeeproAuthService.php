@@ -103,7 +103,14 @@ class VeeproAuthService
 
     public function logout(string $sessionToken): array
     {
+        $session = Session::query()->where('tokenHash', hash('sha256', $sessionToken))->whereNull('revokedAt')->first();
         Session::query()->where('tokenHash', hash('sha256', $sessionToken))->whereNull('revokedAt')->update(['revokedAt' => now()]);
+        if ($session) {
+            DB::table('AuditLog')->insert([
+                'id' => (string) Str::uuid(), 'userId' => $session->userId, 'action' => 'LOGOUT',
+                'entity' => 'AUTH', 'entityId' => $session->userId, 'createdAt' => now(),
+            ]);
+        }
         return ['ok' => true];
     }
 

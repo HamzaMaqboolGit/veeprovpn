@@ -21,6 +21,11 @@ class AuthController
     {
         $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string', 'min:8'], 'name' => ['required', 'string', 'min:1']]);
         $result = $this->auth->register($data['email'], $data['password'], $data['name']);
+        DB::table('AuditLog')->insert([
+            'id' => (string) Str::uuid(), 'userId' => $result['user']['id'], 'action' => 'REGISTER',
+            'entity' => 'AUTH', 'entityId' => $result['user']['id'],
+            'metadata' => json_encode(['email' => $result['user']['email']], JSON_UNESCAPED_SLASHES), 'createdAt' => now(),
+        ]);
         $this->sendVerification($result['user']['id'], $result['user']['email']);
         return response()->json($result);
     }
@@ -28,7 +33,28 @@ class AuthController
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
-        return response()->json($this->auth->login($data['email'], $data['password']));
+        try {
+            $result = $this->auth->login($data['email'], $data['password']);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            DB::table('LoginAttempt')->insert([
+                'id' => (string) Str::uuid(), 'email' => strtolower(trim($data['email'])),
+                'ipAddress' => $request->ip(), 'successful' => false, 'attemptedAt' => now(),
+            ]);
+            DB::table('AuditLog')->insert([
+                'id' => (string) Str::uuid(), 'action' => 'LOGIN_FAILED', 'entity' => 'AUTH',
+                'metadata' => json_encode(['email' => strtolower(trim($data['email']))], JSON_UNESCAPED_SLASHES), 'createdAt' => now(),
+            ]);
+            throw $exception;
+        }
+        DB::table('LoginAttempt')->insert([
+            'id' => (string) Str::uuid(), 'email' => strtolower(trim($data['email'])),
+            'ipAddress' => $request->ip(), 'successful' => true, 'attemptedAt' => now(),
+        ]);
+        DB::table('AuditLog')->insert([
+            'id' => (string) Str::uuid(), 'userId' => $result['user']['id'], 'action' => 'LOGIN',
+            'entity' => 'AUTH', 'entityId' => $result['user']['id'], 'createdAt' => now(),
+        ]);
+        return response()->json($result);
     }
 
     public function guest(Request $request): JsonResponse
@@ -353,8 +379,14 @@ class AuthController
     private function mailer()
     {
         $settings = [];
-        foreach (DB::table('GlobalSetting')->where('key', 'like', 'Email & SMTP.%')->get(['key', 'value']) as $row) {
-            $key = substr((string) $row->key, strlen('Email & SMTP.'));
+        $bareKeys = ['smtpHost', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpEncryption', 'smtpSenderEmail', 'smtpSenderName', 'connectionTimeout'];
+        $rows = DB::table('GlobalSetting')->where(function ($query) use ($bareKeys): void {
+            $query->where('key', 'like', 'Email & SMTP.%')->orWhereIn('key', $bareKeys);
+        })->orderByRaw("CASE WHEN `key` LIKE 'Email & SMTP.%' THEN 0 ELSE 1 END")->get(['key', 'value']);
+        foreach ($rows as $row) {
+            $rawKey = (string) $row->key;
+            $key = str_starts_with($rawKey, 'Email & SMTP.') ? substr($rawKey, strlen('Email & SMTP.')) : $rawKey;
+            if (array_key_exists($key, $settings)) continue;
             $decoded = json_decode((string) $row->value, true);
             $settings[$key] = json_last_error() === JSON_ERROR_NONE ? $decoded : $row->value;
         }
