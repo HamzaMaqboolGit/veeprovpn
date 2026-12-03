@@ -68,8 +68,8 @@ class EmailController
     private function smtpConfig(?array $settings = null): array
     {
         $settings ??= $this->smtpSettings();
-        $encryption = strtolower((string) ($settings['smtpEncryption'] ?? env('MAIL_SCHEME', 'tls')));
-        return ['transport' => 'smtp', 'scheme' => $encryption === 'ssl' ? 'smtps' : 'smtp', 'host' => (string) ($settings['smtpHost'] ?? env('MAIL_HOST', '127.0.0.1')), 'port' => (int) ($settings['smtpPort'] ?? env('MAIL_PORT', 587)), 'username' => $settings['smtpUsername'] ?? env('MAIL_USERNAME'), 'password' => $this->decrypt((string) ($settings['smtpPassword'] ?? env('MAIL_PASSWORD', ''))), 'timeout' => (int) ($settings['connectionTimeout'] ?? 10000) / 1000];
+        $encryption = strtolower((string) ($settings['smtpEncryption'] ?? config('mail.mailers.smtp.scheme', 'tls')));
+        return ['transport' => 'smtp', 'scheme' => $encryption === 'ssl' ? 'smtps' : 'smtp', 'host' => (string) ($settings['smtpHost'] ?? config('mail.mailers.smtp.host', '127.0.0.1')), 'port' => (int) ($settings['smtpPort'] ?? config('mail.mailers.smtp.port', 587)), 'username' => $settings['smtpUsername'] ?? config('mail.mailers.smtp.username'), 'password' => $this->decrypt((string) ($settings['smtpPassword'] ?? config('mail.mailers.smtp.password', ''))), 'timeout' => (int) ($settings['connectionTimeout'] ?? 10000) / 1000];
     }
 
     private function smtpSettings(): array
@@ -99,7 +99,7 @@ class EmailController
     private function decrypt(string $value): string
     {
         if ($value === '') return '';
-        $secret = (string) env('PROXY_CREDENTIALS_KEY'); $parts = explode('.', $value);
+        $secret = (string) config('services.veepro.proxy_credentials_key'); $parts = explode('.', $value);
         if ($secret === '' || count($parts) !== 3) return $value;
         [$iv, $tag, $ciphertext] = array_map('base64_decode', $parts); $plain = openssl_decrypt($ciphertext, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
         return $plain === false ? '' : $plain;

@@ -15,6 +15,11 @@
 11. Run `php artisan optimize` after `.env` and migrations are final, then smoke-test `/`, `/api/v1/health`, and `/api/v1/health/database`.
 12. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.
 
+Runtime integrations read cached Laravel configuration after `optimize`: Stripe keys,
+the webhook secret, SMTP fallback values, `PROXY_CREDENTIALS_KEY`, and `BACKUP_DIR`
+must be present before caching. The controllers do not read `.env` directly at request
+time, so changing any of these values requires `php artisan optimize` again.
+
 Frontend assets are compiled before upload with `npm ci && npm run build` and are committed under `public/build`; Node.js is not required as a Hostinger production runtime. A Git-based deployment therefore includes the verified assets without running `npm start` on Hostinger.
 
 ## Fresh installation

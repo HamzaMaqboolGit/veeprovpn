@@ -171,7 +171,7 @@ class AdminController
         $envKey = $mode === 'live' ? 'STRIPE_LIVE_SECRET_KEY' : 'STRIPE_TEST_SECRET_KEY';
         $stored = DB::table('GlobalSetting')->where('key', $mode === 'live' ? 'Payments.liveSecretKey' : 'Payments.testSecretKey')->value('value');
         $stored = $stored === null ? null : (json_decode((string) $stored, true) ?? $stored);
-        $secret = ($stored ? $this->decryptCredential((string) $stored) : null) ?: (env($envKey) ?: env('STRIPE_SECRET_KEY'));
+        $secret = ($stored ? $this->decryptCredential((string) $stored) : null) ?: ($mode === 'live' ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret')) ?: config('services.veepro.stripe_secret');
         if (!$secret) return response()->json(['message' => "Configure the {$mode} Stripe secret key first"], 422);
         if (!preg_match('/^sk_(test|live)_/', $secret)) return response()->json(['message' => 'Stripe secret key format is invalid'], 422);
         try {
@@ -197,16 +197,16 @@ class AdminController
         return response()->json(['services' => [
             ['service' => 'MySQL database', 'status' => $databaseStatus, 'detail' => $databaseDetail],
             ['service' => 'Backend API', 'status' => 'Healthy', 'detail' => 'API responding'],
-            ['service' => 'Stripe integration', 'status' => env('STRIPE_SECRET_KEY') || env('STRIPE_TEST_SECRET_KEY') || env('STRIPE_LIVE_SECRET_KEY') ? 'Configured' : 'Not Configured', 'detail' => 'Credentials are server-side'],
-            ['service' => 'SMTP service', 'status' => env('MAIL_HOST') ? 'Configured' : 'Not Configured', 'detail' => env('MAIL_HOST') ? 'SMTP settings are configured' : 'MAIL_HOST is not configured'],
+            ['service' => 'Stripe integration', 'status' => config('services.veepro.stripe_secret') || config('services.veepro.stripe_test_secret') || config('services.veepro.stripe_live_secret') ? 'Configured' : 'Not Configured', 'detail' => 'Credentials are server-side'],
+            ['service' => 'SMTP service', 'status' => config('mail.mailers.smtp.host') ? 'Configured' : 'Not Configured', 'detail' => config('mail.mailers.smtp.host') ? 'SMTP settings are configured' : 'SMTP host is not configured'],
             ['service' => 'Proxy servers', 'status' => $activeServers > 0 ? 'Configured' : ($servers > 0 ? 'Degraded' : 'Not Configured'), 'detail' => "{$activeServers} active of {$servers} configured servers"],
-            ['service' => 'File storage', 'status' => env('BACKUP_DIR') ? 'Configured' : 'Not Configured', 'detail' => env('BACKUP_DIR') ? 'Backup storage directory is configured' : 'BACKUP_DIR is not configured'],
+            ['service' => 'File storage', 'status' => config('services.veepro.backup_dir') ? 'Configured' : 'Not Configured', 'detail' => config('services.veepro.backup_dir') ? 'Backup storage directory is configured' : 'BACKUP_DIR is not configured'],
         ]]);
     }
 
     public function backups()
     {
-        $directory = env('BACKUP_DIR');
+        $directory = config('services.veepro.backup_dir');
         if (!$directory) return response()->json(['configured' => false, 'items' => [], 'message' => 'BACKUP_DIR is not configured on the server']);
         if (!is_dir($directory)) @mkdir($directory, 0750, true);
         $items = [];
@@ -219,19 +219,19 @@ class AdminController
 
     public function createBackup()
     {
-        $directory = env('BACKUP_DIR'); $db = config('database.connections.mysql');
+        $directory = config('services.veepro.backup_dir'); $db = config('database.connections.mysql');
         abort_unless($directory && is_array($db), 422, 'BACKUP_DIR and MySQL configuration are required for backups');
         if (!is_dir($directory)) @mkdir($directory, 0750, true);
         $name = 'veepro-'.now()->format('Y-m-d-His').'.sql'; $output = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$name;
         $process = new Process(['mysqldump', '--host', (string) $db['host'], '--port', (string) ($db['port'] ?? 3306), '--user', (string) $db['username'], '--single-transaction', '--quick', '--result-file', $output, (string) $db['database']]);
-        $process->setEnv(['MYSQL_PWD' => (string) ($db['password'] ?? '')]); $process->setTimeout(300); $process->run();
+        $process->setEnv(['MYSQL_PWD' => (string) ($db['password'] ?? ''), 'PATH' => getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin']); $process->setTimeout(300); $process->run();
         if (!$process->isSuccessful()) { @unlink($output); return response()->json(['message' => 'mysqldump failed; no backup was created'], 503); }
         return response()->json(['name' => $name, 'status' => 'Available'], 201);
     }
 
     public function deleteBackup(string $name)
     {
-        $directory = env('BACKUP_DIR'); $safeName = basename($name);
+        $directory = config('services.veepro.backup_dir'); $safeName = basename($name);
         abort_unless($directory && $safeName === $name && str_ends_with($safeName, '.sql'), 422, 'Invalid backup name');
         $file = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$safeName;
         abort_unless(is_file($file), 404, 'Backup not found');
@@ -491,7 +491,7 @@ class AdminController
         $subscription = DB::table('Subscription')->where('id', $id)->first();
         $package = DB::table('Package')->where('slug', $data['packageSlug'])->where('active', true)->first();
         abort_unless($subscription && $package, 422, 'Subscription or target package is unavailable');
-        $secret = env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        $secret = config('services.veepro.stripe_secret') ?: (app()->environment('production') ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret'));
         abort_unless($secret && $subscription->stripeSubscriptionId, 422, 'Subscription is not linked to Stripe');
         $price = ($data['billingCycle'] ?? $subscription->billingCycle) === 'yearly' ? $package->stripeYearlyPriceId : $package->stripeMonthlyPriceId;
         abort_unless($price, 422, 'Target package has no Stripe price configured');
@@ -506,7 +506,7 @@ class AdminController
 
     public function cancelAdminSubscription(Request $request, string $id)
     {
-        $subscription = DB::table('Subscription')->where('id', $id)->first(); $secret = env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        $subscription = DB::table('Subscription')->where('id', $id)->first(); $secret = config('services.veepro.stripe_secret') ?: (app()->environment('production') ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret'));
         abort_unless($subscription?->stripeSubscriptionId && $secret, 422, 'Subscription is not linked to Stripe');
         $immediately = (bool) $request->boolean('immediately');
         try { $stripe = new StripeClient($secret); $immediately ? $stripe->subscriptions->cancel($subscription->stripeSubscriptionId) : $stripe->subscriptions->update($subscription->stripeSubscriptionId, ['cancel_at_period_end' => true]); } catch (\Throwable) { return response()->json(['message' => 'Stripe rejected the cancellation'], 422); }
@@ -516,7 +516,7 @@ class AdminController
 
     public function resumeAdminSubscription(string $id)
     {
-        $subscription = DB::table('Subscription')->where('id', $id)->first(); $secret = env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        $subscription = DB::table('Subscription')->where('id', $id)->first(); $secret = config('services.veepro.stripe_secret') ?: (app()->environment('production') ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret'));
         abort_unless($subscription?->stripeSubscriptionId && $secret, 422, 'Subscription is not linked to Stripe');
         try { (new StripeClient($secret))->subscriptions->update($subscription->stripeSubscriptionId, ['cancel_at_period_end' => false]); } catch (\Throwable) { return response()->json(['message' => 'Stripe rejected the resume request'], 422); }
         DB::table('Subscription')->where('id', $id)->update(['status' => 'ACTIVE', 'canceledAt' => null]);
@@ -530,7 +530,7 @@ class AdminController
 
     private function encryptCredential(string $value): string
     {
-        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        $secret = (string) config('services.veepro.proxy_credentials_key');
         abort_unless($secret !== '', 422, 'PROXY_CREDENTIALS_KEY is required to store credentials');
         $iv = random_bytes(12); $tag = ''; $ciphertext = openssl_encrypt($value, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
         abort_unless($ciphertext !== false, 500, 'Credential encryption failed');
@@ -540,7 +540,7 @@ class AdminController
     private function decryptCredential(string $value): ?string
     {
         if ($value === '') return null;
-        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        $secret = (string) config('services.veepro.proxy_credentials_key');
         if ($secret === '') return null;
         $parts = explode('.', $value);
         if (count($parts) !== 3) return $value;
@@ -608,6 +608,6 @@ class AdminController
 
     private function stripeSecret(): ?string
     {
-        return env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        return config('services.veepro.stripe_secret') ?: (app()->environment('production') ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret'));
     }
 }

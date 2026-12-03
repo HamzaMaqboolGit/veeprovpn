@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Stripe\StripeClient;
+use Symfony\Component\Process\Process;
 
 class AdminModuleController
 {
@@ -92,6 +93,8 @@ class AdminModuleController
         $permissions = collect();
         $assignedPermissionIds = [];
         $ticketMessages = collect();
+        $diagnostics = null;
+        $backups = [];
 
         try {
             $query = $this->moduleQuery($module, $definition['table']);
@@ -115,15 +118,77 @@ class AdminModuleController
             if ($module === 'support-tickets' && $request->filled('ticket')) {
                 $ticketMessages = DB::table('TicketMessage')->where('ticketId', (string) $request->query('ticket'))->orderBy('createdAt')->get();
             }
+            if (in_array($module, ['database-infrastructure', 'system-health'], true)) {
+                $diagnostics = $this->diagnostics();
+            }
+            if ($module === 'backups-restore') {
+                $backups = $this->backupItems();
+            }
         } catch (\Throwable) {
             $rows = collect();
         }
 
-        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages') + [
+        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages', 'diagnostics', 'backups') + [
             'title' => $definition['title'],
             'table' => $definition['table'],
             'editableFields' => self::EDITABLE[$module] ?? [],
         ]);
+    }
+
+    public function testStripe(Request $request)
+    {
+        $mode = $request->input('mode') === 'live' ? 'live' : 'test';
+        $key = $mode === 'live' ? 'STRIPE_LIVE_SECRET_KEY' : 'STRIPE_TEST_SECRET_KEY';
+        $secret = (string) (($mode === 'live' ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret')) ?: config('services.veepro.stripe_secret'));
+        if ($secret === '') {
+            return redirect()->route('admin.module', 'integrations')->withErrors(['stripe' => "Configure the {$mode} Stripe secret key on the server first."]);
+        }
+        try {
+            (new StripeClient($secret))->balance->retrieve();
+        } catch (\Throwable) {
+            return redirect()->route('admin.module', 'integrations')->withErrors(['stripe' => 'Stripe rejected the configured credentials.']);
+        }
+        return redirect()->route('admin.module', 'integrations')->with('status', "Stripe {$mode} credentials verified against Stripe.");
+    }
+
+    public function createBackup()
+    {
+        $directory = (string) config('services.veepro.backup_dir');
+        $db = config('database.connections.mysql');
+        if ($directory === '' || ! is_array($db)) {
+            return redirect()->route('admin.module', 'backups-restore')->withErrors(['backup' => 'BACKUP_DIR and MySQL configuration are required for backups.']);
+        }
+        if (! is_dir($directory) && ! @mkdir($directory, 0750, true) && ! is_dir($directory)) {
+            return redirect()->route('admin.module', 'backups-restore')->withErrors(['backup' => 'The configured backup directory is not writable.']);
+        }
+        $name = 'veepro-'.now()->format('Y-m-d-His').'.sql';
+        $output = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$name;
+        $process = new Process([
+            'mysqldump', '--host', (string) ($db['host'] ?? '127.0.0.1'),
+            '--port', (string) ($db['port'] ?? 3306), '--user', (string) ($db['username'] ?? ''),
+            '--single-transaction', '--quick', '--result-file', $output, (string) ($db['database'] ?? ''),
+        ]);
+        $process->setEnv(['MYSQL_PWD' => (string) ($db['password'] ?? ''), 'PATH' => getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin']);
+        $process->setTimeout(300);
+        $process->run();
+        if (! $process->isSuccessful() || ! is_file($output)) {
+            @unlink($output);
+            return redirect()->route('admin.module', 'backups-restore')->withErrors(['backup' => 'mysqldump failed; no backup was created.']);
+        }
+        $this->audit('CREATE', 'Backup', $name, 'backups-restore');
+        return redirect()->route('admin.module', 'backups-restore')->with('status', "Backup {$name} created.");
+    }
+
+    public function deleteBackup(string $name)
+    {
+        $directory = (string) config('services.veepro.backup_dir');
+        $safeName = basename($name);
+        abort_unless($directory !== '' && $safeName === $name && str_ends_with($safeName, '.sql'), 422, 'Invalid backup name');
+        $file = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$safeName;
+        abort_unless(is_file($file), 404, 'Backup not found');
+        unlink($file);
+        $this->audit('DELETE', 'Backup', $safeName, 'backups-restore');
+        return redirect()->route('admin.module', 'backups-restore')->with('status', "Backup {$safeName} deleted.");
     }
 
     public function saveRolePermissions(Request $request, string $id)
@@ -251,7 +316,7 @@ class AdminModuleController
 
     private function stripeSecret(): ?string
     {
-        return env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        return config('services.veepro.stripe_secret') ?: (app()->environment('production') ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret'));
     }
 
     public function store(Request $request, string $module)
@@ -526,9 +591,49 @@ class AdminModuleController
         return $query;
     }
 
+    private function diagnostics(): array
+    {
+        $started = microtime(true);
+        try {
+            DB::select('SELECT 1 AS connection_check');
+            $database = ['status' => 'Healthy', 'detail' => 'MySQL connection verified', 'responseMs' => (int) round((microtime(true) - $started) * 1000)];
+        } catch (\Throwable) {
+            $database = ['status' => 'Offline', 'detail' => 'MySQL connection unavailable', 'responseMs' => null];
+        }
+        $serverCount = null;
+        $activeCount = null;
+        try {
+            $serverCount = DB::table('ProxyServer')->count();
+            $activeCount = DB::table('ProxyServer')->where('enabled', true)->where('maintenance', false)->count();
+        } catch (\Throwable) {
+            // Keep the page renderable when the database is degraded.
+        }
+        return [
+            'database' => $database,
+            'php' => PHP_VERSION,
+            'environment' => app()->environment(),
+            'stripe' => (bool) (config('services.veepro.stripe_secret') ?: config('services.veepro.stripe_test_secret') ?: config('services.veepro.stripe_live_secret')),
+            'smtp' => (bool) config('mail.mailers.smtp.host'),
+            'proxyServers' => $serverCount,
+            'activeProxyServers' => $activeCount,
+        ];
+    }
+
+    private function backupItems(): array
+    {
+        $directory = (string) config('services.veepro.backup_dir');
+        if ($directory === '' || ! is_dir($directory)) return [];
+        $items = [];
+        foreach (glob(rtrim($directory, DIRECTORY_SEPARATOR).'/*.sql') ?: [] as $file) {
+            $items[] = ['name' => basename($file), 'sizeBytes' => (int) filesize($file), 'createdAt' => date(DATE_ATOM, (int) filemtime($file))];
+        }
+        usort($items, fn (array $a, array $b): int => strcmp($b['createdAt'], $a['createdAt']));
+        return $items;
+    }
+
     private function encryptCredential(string $value): string
     {
-        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        $secret = (string) config('services.veepro.proxy_credentials_key');
         abort_unless($secret !== '', 422, 'PROXY_CREDENTIALS_KEY is required to store credentials');
         $iv = random_bytes(12);
         $tag = '';

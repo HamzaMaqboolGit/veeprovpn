@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    'veepro' => [
+        'stripe_secret' => env('STRIPE_SECRET_KEY'),
+        'stripe_test_secret' => env('STRIPE_TEST_SECRET_KEY'),
+        'stripe_live_secret' => env('STRIPE_LIVE_SECRET_KEY'),
+        'stripe_webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'stripe_success_url' => env('STRIPE_SUCCESS_URL'),
+        'stripe_cancel_url' => env('STRIPE_CANCEL_URL'),
+        'proxy_credentials_key' => env('PROXY_CREDENTIALS_KEY'),
+        'backup_dir' => env('BACKUP_DIR'),
+    ],
+
 ];

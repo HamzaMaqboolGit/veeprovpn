@@ -28,6 +28,9 @@ Route::post('/admin/login', [AdminAuthController::class, 'login'])->middleware('
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', AdminDashboardController::class)->name('dashboard');
     Route::get('/module/{module}', [AdminModuleController::class, 'show'])->name('module');
+    Route::post('/module/integrations/stripe-test', [AdminModuleController::class, 'testStripe'])->name('module.stripe-test');
+    Route::post('/module/backups-restore/create', [AdminModuleController::class, 'createBackup'])->name('module.backup-create');
+    Route::delete('/module/backups-restore/{name}', [AdminModuleController::class, 'deleteBackup'])->name('module.backup-delete');
     Route::post('/module/{module}', [AdminModuleController::class, 'store'])->name('module.store');
     Route::put('/module/{module}/{id}', [AdminModuleController::class, 'update'])->name('module.update');
     Route::delete('/module/{module}/{id}', [AdminModuleController::class, 'destroy'])->name('module.destroy');

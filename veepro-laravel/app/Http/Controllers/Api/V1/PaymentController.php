@@ -36,14 +36,14 @@ class PaymentController
             $couponId = $coupon->id;
             $discounts = [['promotion_code' => $coupon->stripePromotionCodeId]];
         }
-        $session = $stripe->checkout->sessions->create(['mode' => 'subscription', 'customer_email' => $request->user()->email, 'line_items' => [['price' => $price, 'quantity' => 1]], 'discounts' => $discounts, 'success_url' => env('STRIPE_SUCCESS_URL', config('app.url').'/?checkout=success'), 'cancel_url' => env('STRIPE_CANCEL_URL', config('app.url').'/?checkout=cancelled'), 'metadata' => array_filter(['userId' => $request->user()->id, 'packageSlug' => $package->slug, 'billingCycle' => $cycle, 'couponId' => $couponId, 'campaignId' => $data['campaignId'] ?? null, 'installationId' => $data['installationId'] ?? null])]);
+        $session = $stripe->checkout->sessions->create(['mode' => 'subscription', 'customer_email' => $request->user()->email, 'line_items' => [['price' => $price, 'quantity' => 1]], 'discounts' => $discounts, 'success_url' => config('services.veepro.stripe_success_url') ?: config('app.url').'/?checkout=success', 'cancel_url' => config('services.veepro.stripe_cancel_url') ?: config('app.url').'/?checkout=cancelled', 'metadata' => array_filter(['userId' => $request->user()->id, 'packageSlug' => $package->slug, 'billingCycle' => $cycle, 'couponId' => $couponId, 'campaignId' => $data['campaignId'] ?? null, 'installationId' => $data['installationId'] ?? null])]);
         return response()->json(['url' => $session->url]);
     }
 
     public function webhook(Request $request)
     {
         $secret = $this->secret();
-        $signing = env('STRIPE_WEBHOOK_SECRET');
+        $signing = config('services.veepro.stripe_webhook_secret');
         if (!$secret || !$signing) return response()->json(['message' => 'Stripe webhook is not configured'], 503);
         try { $event = \Stripe\Webhook::constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'), $signing); }
         catch (UnexpectedValueException|SignatureVerificationException) { return response()->json(['message' => 'Invalid Stripe webhook signature'], 400); }
@@ -138,7 +138,7 @@ class PaymentController
     }
 
     private function client(): ?StripeClient { $secret = $this->secret(); return $secret ? new StripeClient($secret) : null; }
-    private function secret(): ?string { return env('STRIPE_SECRET_KEY') ?: (env('APP_ENV') === 'production' ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY')); }
+    private function secret(): ?string { return config('services.veepro.stripe_secret') ?: (app()->environment('production') ? config('services.veepro.stripe_live_secret') : config('services.veepro.stripe_test_secret')); }
     private function jsonList(mixed $value): array
     {
         if (is_array($value)) return array_values(array_filter($value, 'is_string'));

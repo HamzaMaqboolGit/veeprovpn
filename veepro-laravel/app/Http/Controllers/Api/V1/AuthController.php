@@ -315,7 +315,7 @@ class AuthController
     {
         $subscription = DB::table('Subscription')->where('userId', $request->user()->id)->whereIn('status', ['ACTIVE', 'TRIALING'])->orderByDesc('createdAt')->first();
         if (!$subscription || !$subscription->stripeSubscriptionId) return response()->json(['message' => 'No Stripe-linked active subscription found'], 503);
-        $secret = env('STRIPE_SECRET_KEY') ?: env('STRIPE_TEST_SECRET_KEY') ?: env('STRIPE_LIVE_SECRET_KEY'); if (!$secret) return response()->json(['message' => 'Stripe is not configured'], 503);
+        $secret = config('services.veepro.stripe_secret') ?: config('services.veepro.stripe_test_secret') ?: config('services.veepro.stripe_live_secret'); if (!$secret) return response()->json(['message' => 'Stripe is not configured'], 503);
         try {
             (new StripeClient($secret))->subscriptions->cancel($subscription->stripeSubscriptionId);
         } catch (\Throwable) {
@@ -335,7 +335,7 @@ class AuthController
         $target = $targetQuery->first(['id', 'stripeMonthlyPriceId', 'stripeYearlyPriceId']);
         abort_unless($subscription?->stripeSubscriptionId, 503, 'Subscription is not linked to Stripe; subscription unchanged');
         abort_unless($target, 422, 'Package is unavailable');
-        $secret = env('STRIPE_SECRET_KEY') ?: env('STRIPE_TEST_SECRET_KEY') ?: env('STRIPE_LIVE_SECRET_KEY');
+        $secret = config('services.veepro.stripe_secret') ?: config('services.veepro.stripe_test_secret') ?: config('services.veepro.stripe_live_secret');
         abort_unless($secret, 503, 'Stripe is not configured; subscription unchanged');
         $billingCycle = ($data['billingCycle'] ?? $subscription->billingCycle) === 'yearly' ? 'yearly' : 'monthly';
         $priceId = $billingCycle === 'yearly' ? $target->stripeYearlyPriceId : $target->stripeMonthlyPriceId;
@@ -390,14 +390,14 @@ class AuthController
             $decoded = json_decode((string) $row->value, true);
             $settings[$key] = json_last_error() === JSON_ERROR_NONE ? $decoded : $row->value;
         }
-        $encryption = strtolower((string) ($settings['smtpEncryption'] ?? env('MAIL_SCHEME', 'tls')));
-        return Mail::build(['transport' => 'smtp', 'scheme' => $encryption === 'ssl' ? 'smtps' : 'smtp', 'host' => (string) ($settings['smtpHost'] ?? env('MAIL_HOST', '127.0.0.1')), 'port' => (int) ($settings['smtpPort'] ?? env('MAIL_PORT', 587)), 'username' => $settings['smtpUsername'] ?? env('MAIL_USERNAME'), 'password' => $this->decryptMailCredential((string) ($settings['smtpPassword'] ?? env('MAIL_PASSWORD', ''))), 'timeout' => (int) ($settings['connectionTimeout'] ?? 10000) / 1000]);
+        $encryption = strtolower((string) ($settings['smtpEncryption'] ?? config('mail.mailers.smtp.scheme', 'tls')));
+        return Mail::build(['transport' => 'smtp', 'scheme' => $encryption === 'ssl' ? 'smtps' : 'smtp', 'host' => (string) ($settings['smtpHost'] ?? config('mail.mailers.smtp.host', '127.0.0.1')), 'port' => (int) ($settings['smtpPort'] ?? config('mail.mailers.smtp.port', 587)), 'username' => $settings['smtpUsername'] ?? config('mail.mailers.smtp.username'), 'password' => $this->decryptMailCredential((string) ($settings['smtpPassword'] ?? config('mail.mailers.smtp.password', ''))), 'timeout' => (int) ($settings['connectionTimeout'] ?? 10000) / 1000]);
     }
 
     private function decryptMailCredential(string $value): string
     {
         if ($value === '') return '';
-        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        $secret = (string) config('services.veepro.proxy_credentials_key');
         $parts = explode('.', $value);
         if ($secret === '' || count($parts) !== 3) return $value;
         [$iv, $tag, $ciphertext] = array_map('base64_decode', $parts);
