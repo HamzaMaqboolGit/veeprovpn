@@ -29,4 +29,14 @@ class ExampleTest extends TestCase
             ->assertJsonPath('status', 'unavailable')
             ->assertJsonPath('dependency', 'database');
     }
+
+    public function test_database_health_endpoint_reports_unavailable_without_leaking_credentials(): void
+    {
+        $response = $this->getJson('/api/v1/health/database');
+
+        $response->assertStatus(503)
+            ->assertJsonPath('status', 'unavailable')
+            ->assertJsonPath('dependency', 'database');
+        $this->assertStringNotContainsString('password', strtolower($response->getContent()));
+    }
 }
