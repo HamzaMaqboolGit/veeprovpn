@@ -96,11 +96,14 @@ class ConfigController
 
     public function feedback(Request $request)
     {
-        $data = $request->validate(['sentiment' => ['required', 'in:POSITIVE,NEGATIVE'], 'category' => ['nullable', 'string', 'max:120'], 'message' => ['nullable', 'string', 'max:2000'], 'installationId' => ['nullable', 'string', 'max:255']]);
-        if ($data['sentiment'] === 'NEGATIVE' && !empty($data['category']) && !in_array($data['category'], ['Slow connection', 'Unable to connect', 'Location unavailable', 'Extension issue', 'Other'], true)) return response()->json(['recorded' => false]);
+        $sentiment = strtoupper(trim((string) $request->input('sentiment', '')));
+        $category = trim((string) $request->input('category', '')) ?: null;
+        if (!in_array($sentiment, ['POSITIVE', 'NEGATIVE'], true) || ($sentiment === 'NEGATIVE' && $category && !in_array($category, ['Slow connection', 'Unable to connect', 'Location unavailable', 'Extension issue', 'Other'], true))) return response()->json(['recorded' => false]);
         $id = (string) Str::uuid();
-        DB::table('Feedback')->insert(['id' => $id, 'userId' => optional($request->user())->id, 'sentiment' => $data['sentiment'], 'category' => $data['category'] ?? null, 'message' => $data['message'] ?? null, 'installationId' => $data['installationId'] ?? null, 'reviewed' => false, 'resolved' => false, 'createdAt' => now(), 'updatedAt' => now()]);
-        return response()->json(['recorded' => true, 'feedback' => ['id' => $id, 'sentiment' => $data['sentiment'], 'createdAt' => now()]], 201);
+        $message = substr(trim((string) $request->input('message', '')), 0, 2000);
+        $installationId = substr(trim((string) $request->input('installationId', '')), 0, 255) ?: null;
+        DB::table('Feedback')->insert(['id' => $id, 'userId' => optional($request->user())->id, 'sentiment' => $sentiment, 'category' => $category, 'message' => $message ?: null, 'installationId' => $installationId, 'reviewed' => false, 'resolved' => false, 'createdAt' => now(), 'updatedAt' => now()]);
+        return response()->json(['recorded' => true, 'feedback' => ['id' => $id, 'sentiment' => $sentiment, 'createdAt' => now()]], 201);
     }
 
     public function supportTicket(Request $request)
@@ -111,16 +114,22 @@ class ConfigController
             DB::table('SupportTicket')->insert(['id' => $ticketId, 'ticketNumber' => 'TKT-'.now()->format('YmdHis').'-'.strtoupper(Str::random(5)), 'customerEmail' => strtolower($data['customerEmail']), 'subject' => trim($data['subject']), 'category' => $data['category'] ?? 'support', 'priority' => 'normal', 'status' => 'OPEN', 'createdAt' => now(), 'updatedAt' => now()]);
             DB::table('TicketMessage')->insert(['id' => $messageId, 'ticketId' => $ticketId, 'authorEmail' => strtolower($data['customerEmail']), 'body' => $data['message'].(!empty($data['installationId']) ? "\n\nInstallation ID: ".$data['installationId'] : ''), 'internal' => false, 'createdAt' => now()]);
         });
-        return response()->json(DB::table('SupportTicket')->where('id', $ticketId)->first(), 201);
+        $ticket = DB::table('SupportTicket')->where('id', $ticketId)->first();
+        $ticket->messages = [DB::table('TicketMessage')->where('id', $messageId)->first()];
+        return response()->json($ticket, 201);
     }
 
     public function campaignEvent(Request $request)
     {
-        $data = $request->validate(['campaignId' => ['required', 'string'], 'eventType' => ['required', 'in:IMPRESSION,CLICK,DISMISSED,CHECKOUT_STARTED'], 'installationId' => ['nullable', 'string', 'max:255'], 'metadata' => ['nullable', 'array']]);
-        if (!DB::table('Campaign')->where('id', $data['campaignId'])->exists()) return response()->json(['recorded' => false]);
-        DB::table('CampaignEvent')->insert(['id' => (string) Str::uuid(), 'campaignId' => $data['campaignId'], 'userId' => optional($request->user())->id, 'installationId' => $data['installationId'] ?? null, 'eventType' => $data['eventType'], 'metadata' => isset($data['metadata']) ? json_encode($data['metadata']) : null, 'createdAt' => now()]);
-        if ($data['eventType'] === 'DISMISSED') {
-            $campaign = DB::table('Campaign')->where('id', $data['campaignId'])->first(['id', 'publicTitle', 'description', 'imageUrl', 'couponCode', 'ctaLabel', 'endsAt']);
+        $campaignId = trim((string) $request->input('campaignId', ''));
+        $eventType = strtoupper(trim((string) $request->input('eventType', '')));
+        $supportedEvents = ['IMPRESSION', 'CLICK', 'DISMISSED', 'CHECKOUT_STARTED'];
+        if ($campaignId === '' || !in_array($eventType, $supportedEvents, true) || !DB::table('Campaign')->where('id', $campaignId)->exists()) return response()->json(['recorded' => false]);
+        $installationId = substr(trim((string) $request->input('installationId', '')), 0, 255) ?: null;
+        $metadata = $request->input('metadata');
+        DB::table('CampaignEvent')->insert(['id' => (string) Str::uuid(), 'campaignId' => $campaignId, 'userId' => optional($request->user())->id, 'installationId' => $installationId, 'eventType' => $eventType, 'metadata' => is_array($metadata) ? json_encode($metadata) : null, 'createdAt' => now()]);
+        if ($eventType === 'DISMISSED') {
+            $campaign = DB::table('Campaign')->where('id', $campaignId)->first(['id', 'publicTitle', 'description', 'imageUrl', 'couponCode', 'ctaLabel', 'endsAt']);
             if ($campaign && !DB::table('Notification')->where('campaignId', $campaign->id)->where('title', 'Offer: '.$campaign->publicTitle)->exists()) DB::table('Notification')->insert(['id' => (string) Str::uuid(), 'title' => 'Offer: '.$campaign->publicTitle, 'body' => 'You can reopen this offer anytime from notifications.', 'campaignId' => $campaign->id, 'couponCode' => $campaign->couponCode, 'ctaLabel' => 'Open offer', 'targetAudience' => 'EVERYONE', 'expiresAt' => $campaign->endsAt, 'createdAt' => now()]);
         }
         return response()->json(['recorded' => true]);
