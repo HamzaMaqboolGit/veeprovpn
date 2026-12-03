@@ -6,7 +6,7 @@ This directory is the parallel Laravel/MySQL replacement for the VEEPRO VPN back
 
 - PHP 8.3+
 - Laravel 12
-- MySQL/MariaDB through PDO
+- MySQL through PDO
 - Blade, Vite, and preserved VEEPRO admin styles
 - Sanctum for extension/API tokens
 - Stripe PHP SDK and Laravel Mail
@@ -34,4 +34,4 @@ Set the Hostinger document root to `public/`, keep `.env` outside the public dir
 
 ## Current acceptance status
 
-Local PHP syntax checks, Laravel tests (17 tests / 400 assertions), Composer validation, Blade cache, deployment-artifact checks, and production asset builds pass. Live Hostinger MySQL, Stripe, SMTP, provider authorization, extension, and full page-by-page Blade acceptance still require an authorized runtime. See [docs/ACCEPTANCE_MATRIX.md](docs/ACCEPTANCE_MATRIX.md) before cutover.
+Local PHP syntax checks, Laravel tests (21 tests / 411 assertions), Composer validation, Blade cache, deployment-artifact checks, and production asset builds pass. Live Hostinger MySQL, Stripe, SMTP, provider authorization, extension, and full page-by-page Blade acceptance still require an authorized runtime. See [docs/ACCEPTANCE_MATRIX.md](docs/ACCEPTANCE_MATRIX.md) before cutover.
