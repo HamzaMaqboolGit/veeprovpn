@@ -29,17 +29,39 @@ class AdminController
     public function index(string $resource)
     {
         abort_unless(isset(self::TABLES[$resource]), 404);
+        if ($resource === 'subscriptions') {
+            return DB::table('Subscription as subscription')
+                ->leftJoin('User as user', 'user.id', '=', 'subscription.userId')
+                ->leftJoin('Package as package', 'package.id', '=', 'subscription.packageId')
+                ->orderByDesc('subscription.createdAt')->limit(100)
+                ->get(['subscription.*', 'user.email as userEmail', 'user.name as userName', 'package.name as packageName', 'package.monthlyPrice', 'package.currency']);
+        }
         $table = self::TABLES[$resource];
         $query = DB::table($table);
         if ($resource === 'admin-users') $query->whereIn('id', fn ($q) => $q->select('userId')->from('UserRole'));
         return $query->limit(500)->get();
     }
 
-    public function dashboard()
+    public function dashboard(Request $request)
     {
-        $counts = [];
-        foreach (['User', 'Subscription', 'Payment', 'ProxyServer', 'SupportTicket'] as $table) $counts[strtolower($table)] = DB::table($table)->count();
-        return response()->json(['counts' => $counts]);
+        $now = now(); $range = (string) $request->query('range', 'all'); $start = match ($range) {
+            'today' => now()->startOfDay(), '7d' => now()->subDays(7), '30d' => now()->subDays(30), 'year' => now()->subYear(), default => now()->startOfYear()->subYears(10),
+        };
+        if ($range === 'custom' && $request->filled('from')) $start = now()->parse($request->query('from'))->startOfDay();
+        $end = $range === 'custom' && $request->filled('to') ? now()->parse($request->query('to'))->endOfDay() : $now;
+        $users = DB::table('User')->count();
+        $guestUsers = DB::table('GuestAccount')->distinct('userId')->count('userId');
+        $activeSubscriptions = DB::table('Subscription')->where('status', 'ACTIVE')->count();
+        $premiumUsers = DB::table('Subscription')->whereIn('status', ['ACTIVE', 'TRIALING'])->distinct('userId')->count('userId');
+        $payments = DB::table('Payment')->where('status', 'succeeded')->whereBetween('createdAt', [$start, $end])->sum('amount');
+        $bandwidth = DB::table('BandwidthUsage')->whereBetween('periodStart', [$start, $end])->selectRaw('COALESCE(SUM(downloadBytes),0) as download, COALESCE(SUM(uploadBytes),0) as upload')->first();
+        return response()->json([
+            'users' => $users, 'registeredUsers' => max(0, $users - $guestUsers), 'guestUsers' => $guestUsers, 'premiumUsers' => $premiumUsers,
+            'activeSubscriptions' => $activeSubscriptions, 'activeSessions' => DB::table('ProxySession')->where('status', 'CONNECTED')->count(),
+            'servers' => ['total' => DB::table('ProxyServer')->count(), 'available' => DB::table('ProxyServer')->where('enabled', true)->where('maintenance', false)->count()],
+            'revenue' => number_format((float) $payments, 2, '.', ''), 'bandwidthBytes' => ['download' => (string) ($bandwidth->download ?? 0), 'upload' => (string) ($bandwidth->upload ?? 0)],
+            'openTickets' => DB::table('SupportTicket')->whereIn('status', ['OPEN', 'IN_PROGRESS'])->count(), 'range' => ['from' => $start->toISOString(), 'to' => $end->toISOString()],
+        ]);
     }
 
     public function settings()
@@ -248,7 +270,9 @@ class AdminController
 
     public function usage()
     {
-        return response()->json(['bandwidthBytes' => (string) DB::table('BandwidthUsage')->sum(DB::raw('COALESCE(downloadBytes,0)+COALESCE(uploadBytes,0)')), 'proxySessions' => DB::table('ProxySession')->count(), 'users' => DB::table('User')->count()]);
+        $records = DB::table('BandwidthUsage')->orderByDesc('periodStart')->limit(100)->get();
+        $totals = DB::table('BandwidthUsage')->selectRaw('COALESCE(SUM(downloadBytes),0) as downloadBytes, COALESCE(SUM(uploadBytes),0) as uploadBytes, COUNT(*) as records')->first();
+        return response()->json(['records' => $records, 'totals' => ['downloadBytes' => (string) ($totals->downloadBytes ?? 0), 'uploadBytes' => (string) ($totals->uploadBytes ?? 0), 'records' => (int) ($totals->records ?? 0)]]);
     }
 
     public function changeAdminSubscription(Request $request, string $id)
