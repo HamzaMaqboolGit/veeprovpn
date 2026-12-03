@@ -373,7 +373,7 @@ class AdminController
             DB::table('ProxyServer')->where('id', $id)->update(['enabled' => false, 'maintenance' => true]);
             return response()->json(['id' => $id, 'enabled' => false, 'maintenance' => true]);
         }
-        if (in_array($resource, ['campaigns', 'features'], true)) DB::table(self::TABLES[$resource])->where('id', $id)->update(['active' => false]); else DB::table(self::TABLES[$resource])->where('id', $id)->delete();
+        DB::table(self::TABLES[$resource])->where('id', $id)->delete();
         return response()->json(['id' => $id, 'deleted' => true]);
     }
 
