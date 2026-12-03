@@ -1,12 +1,20 @@
 @extends('layouts.admin', ['heading' => 'Dashboard', 'title' => 'VEEPRO Admin'])
 @section('content')
 <section class="resource-page">
-    <div class="toolbar"><div><h2>System overview</h2><p>Live counts from the existing VEEPRO MySQL tables.</p></div><a class="secondary" href="{{ route('admin.dashboard') }}">Refresh</a></div>
+    <div class="toolbar"><div><h2>System overview</h2><p>Live analytics from the existing VEEPRO MySQL tables.</p></div><a class="secondary" href="{{ route('admin.dashboard') }}">Refresh</a></div>
     <div class="admin-grid">
-        @foreach(['User' => 'Users', 'Subscription' => 'Subscriptions', 'Payment' => 'Payments', 'ProxyServer' => 'Proxy servers', 'SupportTicket' => 'Support tickets'] as $key => $label)
-            <article class="admin-card"><span class="admin-kicker">{{ $label }}</span><strong class="metric">{{ $counts[$key] === null ? '—' : number_format($counts[$key]) }}</strong><small>{{ $counts[$key] === null ? 'Database table unavailable' : 'Records in MySQL' }}</small></article>
+        @foreach([
+            'users' => 'All users', 'registeredUsers' => 'Registered users', 'guestUsers' => 'Guest users',
+            'premiumUsers' => 'Premium users', 'activeSubscriptions' => 'Active subscriptions', 'activeSessions' => 'Active sessions',
+            'serversTotal' => 'Proxy servers', 'serversAvailable' => 'Available servers', 'openTickets' => 'Open tickets',
+        ] as $key => $label)
+            <article class="admin-card"><span class="admin-kicker">{{ $label }}</span><strong class="metric">{{ $stats[$key] === null ? '—' : number_format((int) $stats[$key]) }}</strong><small>{{ $stats[$key] === null ? 'Database table unavailable' : 'Live MySQL records' }}</small></article>
         @endforeach
     </div>
-    <div class="admin-card"><h3>Migration status</h3><p>This Blade shell is connected to the legacy PascalCase schema. API compatibility and module migrations continue in the same recoverable Laravel directory.</p></div>
+    <div class="admin-grid">
+        <article class="admin-card"><span class="admin-kicker">Revenue</span><strong class="metric">{{ $stats['revenue'] === null ? '—' : '$'.number_format((float) $stats['revenue'], 2) }}</strong><small>Successful payments recorded in MySQL</small></article>
+        <article class="admin-card"><span class="admin-kicker">Download bandwidth</span><strong class="metric">{{ $stats['downloadBytes'] === null ? '—' : number_format((float) $stats['downloadBytes']) }}</strong><small>Bytes recorded in BandwidthUsage</small></article>
+        <article class="admin-card"><span class="admin-kicker">Upload bandwidth</span><strong class="metric">{{ $stats['uploadBytes'] === null ? '—' : number_format((float) $stats['uploadBytes']) }}</strong><small>Bytes recorded in BandwidthUsage</small></article>
+    </div>
 </section>
 @endsection
