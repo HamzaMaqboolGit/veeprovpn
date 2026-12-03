@@ -22,7 +22,14 @@ class VeeproSeedGeography extends Command
             foreach ($groups as $region => $group) foreach (preg_split('/\s+/', trim($group)) as $code) {
                 $country = DB::table('Country')->where('code', $code)->first(); $countryId = $country?->id ?: (string) Str::uuid();
                 $flag = implode('', array_map(fn (string $letter): string => mb_chr(ord($letter) + 127397), str_split($code)));
-                DB::table('Country')->updateOrInsert(['code' => $code], ['id' => $countryId, 'name' => $names?->of($code) ?: $code, 'flag' => $flag, 'enabled' => $country->enabled ?? true]);
+                $attributes = ['name' => $names?->of($code) ?: $code, 'flag' => $flag, 'enabled' => $country->enabled ?? true];
+                if ($country) {
+                    // Never update an existing primary key during reference
+                    // initialization; other tables may already reference it.
+                    DB::table('Country')->where('code', $code)->update($attributes);
+                } else {
+                    DB::table('Country')->insert(['id' => $countryId, 'code' => $code, ...$attributes]);
+                }
                 $countryId = DB::table('Country')->where('code', $code)->value('id');
                 if (!DB::table('Region')->where(['countryId' => $countryId, 'name' => $region])->exists()) DB::table('Region')->insert(['id' => (string) Str::uuid(), 'countryId' => $countryId, 'name' => $region]);
             }
