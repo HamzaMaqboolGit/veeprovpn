@@ -68,7 +68,7 @@ class AuthController
             ]);
 
             try {
-                Mail::raw("Use this one-time VEEPRO password reset token within one hour:\n\n{$rawToken}", function ($message) use ($user): void {
+                $this->mailer()->raw("Use this one-time VEEPRO password reset token within one hour:\n\n{$rawToken}", function ($message) use ($user): void {
                     $message->to($user->email)->subject('Reset your VEEPRO password');
                 });
             } catch (\Throwable $exception) {
@@ -342,11 +342,34 @@ class AuthController
             'tokenHash' => hash('sha256', $rawToken), 'expiresAt' => now()->addDay(),
         ]);
         try {
-            Mail::raw("Use this one-time VEEPRO email verification token within 24 hours:\n\n{$rawToken}", function ($message) use ($email): void {
+            $this->mailer()->raw("Use this one-time VEEPRO email verification token within 24 hours:\n\n{$rawToken}", function ($message) use ($email): void {
                 $message->to($email)->subject('Verify your VEEPRO email address');
             });
         } catch (\Throwable $exception) {
             Log::warning('VEEPRO email verification delivery failed', ['mailer_error' => get_class($exception)]);
         }
+    }
+
+    private function mailer()
+    {
+        $settings = [];
+        foreach (DB::table('GlobalSetting')->where('key', 'like', 'Email & SMTP.%')->get(['key', 'value']) as $row) {
+            $key = substr((string) $row->key, strlen('Email & SMTP.'));
+            $decoded = json_decode((string) $row->value, true);
+            $settings[$key] = json_last_error() === JSON_ERROR_NONE ? $decoded : $row->value;
+        }
+        $encryption = strtolower((string) ($settings['smtpEncryption'] ?? env('MAIL_SCHEME', 'tls')));
+        return Mail::build(['transport' => 'smtp', 'scheme' => $encryption === 'ssl' ? 'smtps' : 'smtp', 'host' => (string) ($settings['smtpHost'] ?? env('MAIL_HOST', '127.0.0.1')), 'port' => (int) ($settings['smtpPort'] ?? env('MAIL_PORT', 587)), 'username' => $settings['smtpUsername'] ?? env('MAIL_USERNAME'), 'password' => $this->decryptMailCredential((string) ($settings['smtpPassword'] ?? env('MAIL_PASSWORD', ''))), 'timeout' => (int) ($settings['connectionTimeout'] ?? 10000) / 1000]);
+    }
+
+    private function decryptMailCredential(string $value): string
+    {
+        if ($value === '') return '';
+        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        $parts = explode('.', $value);
+        if ($secret === '' || count($parts) !== 3) return $value;
+        [$iv, $tag, $ciphertext] = array_map('base64_decode', $parts);
+        $plain = openssl_decrypt($ciphertext, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
+        return $plain === false ? '' : $plain;
     }
 }
