@@ -51,6 +51,19 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('/auth/sessions/{id}/revoke', [AuthController::class, 'revokeSession']);
             Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
             Route::post('/auth/delete-account', [AuthController::class, 'deleteAccount']);
+            // These mutations intentionally retain the original top-level
+            // catalog paths used by the existing admin client.
+            Route::middleware('admin')->group(function (): void {
+                Route::post('/packages', [CatalogController::class, 'createPackage']);
+                Route::put('/packages/{id}', [CatalogController::class, 'updatePackage']);
+                Route::delete('/packages/{id}', [CatalogController::class, 'archivePackage']);
+                Route::post('/packages/{id}/duplicate', [CatalogController::class, 'duplicatePackage']);
+                Route::post('/packages/{id}/activate', fn (string $id, CatalogController $controller) => $controller->setPackageActive($id, true));
+                Route::post('/packages/{id}/deactivate', fn (string $id, CatalogController $controller) => $controller->setPackageActive($id, false));
+                Route::post('/locations', [CatalogController::class, 'createLocation']);
+                Route::put('/locations/{id}', [CatalogController::class, 'updateLocation']);
+                Route::delete('/locations/{id}', [CatalogController::class, 'archiveLocation']);
+            });
             Route::middleware('admin')->prefix('admin')->group(function (): void {
                 Route::get('/locations', [CatalogController::class, 'adminLocations']);
                 Route::post('/packages', [CatalogController::class, 'createPackage']);

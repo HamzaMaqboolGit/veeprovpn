@@ -78,6 +78,38 @@ class CatalogController
 
     public function archivePackage(string $id): JsonResponse { abort_unless(DB::table('Package')->where('id', $id)->exists(), 404); DB::table('Package')->where('id', $id)->update(['active' => false]); return response()->json(['id' => $id, 'active' => false]); }
 
+    public function duplicatePackage(string $id): JsonResponse
+    {
+        $source = DB::table('Package')->where('id', $id)->first();
+        abort_unless($source, 404);
+
+        $newId = (string) Str::uuid();
+        $copy = [
+            'id' => $newId,
+            'name' => $source->name.' copy',
+            'slug' => $source->slug.'-copy-'.substr(str_replace('-', '', $newId), 0, 8),
+            'description' => $source->description,
+            'monthlyPrice' => $source->monthlyPrice,
+            'yearlyPrice' => $source->yearlyPrice,
+            'currency' => $source->currency,
+            'bandwidthBytes' => $source->bandwidthBytes,
+            'unlimitedBandwidth' => $source->unlimitedBandwidth,
+            'deviceLimit' => $source->deviceLimit,
+            'active' => false,
+            'popular' => false,
+            'displayOrder' => $source->displayOrder,
+        ];
+        DB::table('Package')->insert($copy);
+        return response()->json(DB::table('Package')->where('id', $newId)->first(), 201);
+    }
+
+    public function setPackageActive(string $id, bool $active): JsonResponse
+    {
+        abort_unless(DB::table('Package')->where('id', $id)->exists(), 404);
+        DB::table('Package')->where('id', $id)->update(['active' => $active]);
+        return response()->json(['id' => $id, 'active' => $active]);
+    }
+
     public function createLocation(Request $request): JsonResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'city' => ['required', 'string', 'max:191'], 'code' => ['required', 'string', 'max:191'], 'countryId' => ['required', 'string'], 'regionId' => ['required', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer']]);
