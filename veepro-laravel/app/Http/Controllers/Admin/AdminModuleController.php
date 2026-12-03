@@ -217,6 +217,22 @@ class AdminModuleController
         return redirect()->route('admin.module', 'subscriptions')->with('status', 'Subscription resumed.');
     }
 
+    public function testSmtp()
+    {
+        $response = app(\App\Http\Controllers\Api\V1\EmailController::class)->testConnection();
+        return $response->getStatusCode() < 300
+            ? redirect()->route('admin.module', 'email-smtp')->with('status', 'SMTP connection verified.')
+            : redirect()->route('admin.module', 'email-smtp')->withErrors(['smtp' => 'SMTP connection failed.']);
+    }
+
+    public function sendSmtpTest(Request $request)
+    {
+        $response = app(\App\Http\Controllers\Api\V1\EmailController::class)->sendTest($request);
+        return $response->getStatusCode() < 300
+            ? redirect()->route('admin.module', 'email-smtp')->with('status', 'SMTP test email sent.')
+            : redirect()->route('admin.module', 'email-smtp')->withErrors(['smtp' => 'SMTP test email failed.']);
+    }
+
     private function stripeSecret(): ?string
     {
         return env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));

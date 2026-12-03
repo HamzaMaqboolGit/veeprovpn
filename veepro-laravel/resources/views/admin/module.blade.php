@@ -53,6 +53,9 @@
             <div class="toolbar-actions"><button class="primary" type="submit">Add reply</button></div>
         </form>
     @endif
+    @if($module === 'email-smtp')
+        <div class="admin-card module-form"><div class="toolbar"><h3>SMTP diagnostics</h3></div><div class="toolbar-actions"><form method="post" action="{{ route('admin.module.smtp-test') }}" class="inline-form">@csrf<button class="secondary" type="submit">Test connection</button></form></div><form method="post" action="{{ route('admin.module.smtp-send-test') }}" class="form-grid">@csrf<label><span>Recipient email</span><input type="email" name="recipientEmail" required></label><label><span>Subject</span><input type="text" name="subject" value="VEEPRO SMTP test"></label><label><span>Message</span><textarea name="message" rows="3">SMTP delivery is working.</textarea></label><div class="toolbar-actions"><button class="primary" type="submit">Send test email</button></div></form></div>
+    @endif
     <form class="table-toolbar" method="get" action="{{ route('admin.module', ['module' => $module]) }}">
         <input class="search" type="search" name="search" value="{{ $search }}" placeholder="Search this module…" aria-label="Search {{ $title }}">
         <button class="primary" type="submit">Search</button>

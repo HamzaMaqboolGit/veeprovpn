@@ -37,5 +37,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/module/subscriptions/{id}/cancel', [AdminModuleController::class, 'cancelSubscription'])->name('module.subscription-cancel');
     Route::post('/module/subscriptions/{id}/change', [AdminModuleController::class, 'changeSubscription'])->name('module.subscription-change');
     Route::post('/module/subscriptions/{id}/resume', [AdminModuleController::class, 'resumeSubscription'])->name('module.subscription-resume');
+    Route::post('/module/email-smtp/test-connection', [AdminModuleController::class, 'testSmtp'])->name('module.smtp-test');
+    Route::post('/module/email-smtp/send-test', [AdminModuleController::class, 'sendSmtpTest'])->name('module.smtp-send-test');
     Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
 });
