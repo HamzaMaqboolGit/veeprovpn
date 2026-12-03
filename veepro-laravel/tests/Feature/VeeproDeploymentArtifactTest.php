@@ -40,4 +40,17 @@ class VeeproDeploymentArtifactTest extends TestCase
         $this->assertSame('php', $metadata['type']);
         $this->assertSame('public', $metadata['document_root']);
     }
+
+    public function test_fresh_sql_contains_every_legacy_prisma_table_and_framework_support_table(): void
+    {
+        $prisma = file_get_contents(base_path('../packages/database/prisma/schema.prisma'));
+        $sql = file_get_contents(base_path('database/sql/VEEPRO-database-schema.sql'));
+        preg_match_all('/^model\s+(\w+)\s*\{/m', (string) $prisma, $models);
+        preg_match_all('/^CREATE TABLE(?: IF NOT EXISTS)? `([^`]+)`/m', (string) $sql, $tables);
+
+        $this->assertSame([], array_values(array_diff($models[1] ?? [], $tables[1] ?? [])));
+        foreach (['sessions', 'personal_access_tokens', 'cache', 'jobs'] as $supportTable) {
+            $this->assertContains($supportTable, $tables[1] ?? []);
+        }
+    }
 }
