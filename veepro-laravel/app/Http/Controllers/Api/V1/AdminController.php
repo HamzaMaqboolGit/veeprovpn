@@ -68,6 +68,13 @@ class AdminController
                     return $server;
                 });
         }
+        if ($resource === 'roles') {
+            return DB::table('Role')->orderBy('name')->get()->map(function (object $role): object {
+                $role->permissions = DB::table('RolePermission as link')->join('Permission as permission', 'permission.id', '=', 'link.permissionId')->where('link.roleId', $role->id)->get(['link.roleId', 'link.permissionId', 'permission.id as permissionId', 'permission.name as permissionName'])->map(fn (object $permission): array => ['roleId' => $permission->roleId, 'permissionId' => $permission->permissionId, 'permission' => ['id' => $permission->permissionId, 'name' => $permission->permissionName]])->values();
+                $role->userCount = DB::table('UserRole')->where('roleId', $role->id)->count();
+                return $role;
+            });
+        }
         return $query->limit(500)->get();
     }
 
@@ -272,6 +279,15 @@ class AdminController
     public function update(Request $request, string $resource, string $id)
     {
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404); abort_unless(DB::table(self::TABLES[$resource])->where('id', $id)->exists(), 404);
+        if ($resource === 'roles') {
+            $role = DB::table('Role')->where('id', $id)->first();
+            abort_unless($role, 404);
+            if (strtoupper((string) $role->name) === 'SUPER_ADMIN') return response()->json(['message' => 'The super administrator role is protected'], 422);
+            $data = $request->validate(['name' => ['required', 'string', 'max:191']]);
+            abort_if(DB::table('Role')->where('name', $data['name'])->where('id', '!=', $id)->exists(), 422, 'A role with this name already exists');
+            DB::table('Role')->where('id', $id)->update(['name' => trim($data['name'])]);
+            return response()->json(DB::table('Role')->where('id', $id)->first());
+        }
         if ($resource === 'admin-users') {
             $existingRoles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->pluck('role.name')->map(fn ($name): string => strtoupper((string) $name));
             abort_unless($existingRoles->intersect(['ADMIN', 'SUPER_ADMIN'])->isNotEmpty(), 404, 'Administrator not found');
@@ -369,7 +385,9 @@ class AdminController
             DB::table('RolePermission')->where('roleId', $id)->delete();
             foreach (array_unique($data['permissionIds']) as $permissionId) if (DB::table('Permission')->where('id', $permissionId)->exists()) DB::table('RolePermission')->insert(['roleId' => $id, 'permissionId' => $permissionId]);
         });
-        return response()->json(DB::table('RolePermission as link')->join('Permission as permission', 'permission.id', '=', 'link.permissionId')->where('link.roleId', $id)->get(['permission.id', 'permission.name']));
+        $role = DB::table('Role')->where('id', $id)->first();
+        $role->permissions = DB::table('RolePermission as link')->join('Permission as permission', 'permission.id', '=', 'link.permissionId')->where('link.roleId', $id)->get(['link.roleId', 'link.permissionId', 'permission.id as permissionId', 'permission.name as permissionName'])->map(fn (object $permission): array => ['roleId' => $permission->roleId, 'permissionId' => $permission->permissionId, 'permission' => ['id' => $permission->permissionId, 'name' => $permission->permissionName]])->values();
+        return response()->json($role);
     }
 
     public function ticketMessages(Request $request, string $id)
