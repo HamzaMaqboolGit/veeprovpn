@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Models\GuestAccount;
+use App\Models\Package;
+use App\Models\Session;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -13,12 +16,12 @@ class VeeproAuthService
     public function register(string $email, string $password, string $name): array
     {
         $email = strtolower(trim($email));
-        if (DB::table('User')->where('email', $email)->exists()) {
+        if (User::query()->where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => 'Email is already registered.']);
         }
 
         $id = Str::random(25);
-        DB::table('User')->insert([
+        User::query()->create([
             'id' => $id,
             'email' => $email,
             'name' => trim($name),
@@ -33,7 +36,7 @@ class VeeproAuthService
     public function login(string $email, string $password): array
     {
         $email = strtolower(trim($email));
-        $user = DB::table('User')->where('email', $email)->first();
+        $user = User::query()->where('email', $email)->first();
         if (! $user || ! $user->passwordHash || ! Hash::check($password, $user->passwordHash)) {
             throw ValidationException::withMessages(['email' => 'Invalid credentials.']);
         }
@@ -46,16 +49,17 @@ class VeeproAuthService
         $enabled = $this->setting('guestAccessEnabled', true);
         if (! $enabled) throw ValidationException::withMessages(['installationId' => 'Guest access is disabled.']);
 
-        $existing = DB::table('GuestAccount')->where('installationId', $installationId)->first();
+        $existing = GuestAccount::query()->where('installationId', $installationId)->first();
         if ($existing && $existing->status === 'ACTIVE' && now()->lt($existing->expiresAt)) {
-            DB::table('GuestAccount')->where('id', $existing->id)->update(['lastActiveAt' => now()]);
-            $user = DB::table('User')->where('id', $existing->userId)->first();
+            $existing->forceFill(['lastActiveAt' => now()])->save();
+            $user = User::query()->find($existing->userId);
+            if (!$user) throw ValidationException::withMessages(['installationId' => 'Guest account is incomplete.']);
             return $this->issue($user->id, $user->email, true, $existing->id);
         }
 
         $slug = (string) $this->setting('guestPackageSlug', 'free');
-        $package = DB::table('Package')->where('slug', $slug)->where('active', true)->first()
-            ?? DB::table('Package')->where('active', true)->orderBy('displayOrder')->first();
+        $package = Package::query()->where('slug', $slug)->where('active', true)->first()
+            ?? Package::query()->where('active', true)->orderBy('displayOrder')->first();
         if (! $package) throw ValidationException::withMessages(['installationId' => 'No active guest package is configured.']);
 
         $userId = Str::random(25);
@@ -66,8 +70,8 @@ class VeeproAuthService
         $allowance = (float) $this->setting('guestBandwidthGb', 1);
 
         DB::transaction(function () use ($userId, $guestId, $email, $installationId, $package, $rawToken, $days, $allowance): void {
-            DB::table('User')->insert(['id' => $userId, 'email' => $email, 'name' => 'Guest account', 'createdAt' => now(), 'updatedAt' => now()]);
-            DB::table('GuestAccount')->insert([
+            User::query()->create(['id' => $userId, 'email' => $email, 'name' => 'Guest account', 'createdAt' => now(), 'updatedAt' => now()]);
+            GuestAccount::query()->create([
                 'id' => $guestId,
                 'userId' => $userId,
                 'installationId' => $installationId,
@@ -86,19 +90,20 @@ class VeeproAuthService
 
     public function refresh(string $sessionToken): array
     {
-        $session = DB::table('Session')->where('tokenHash', hash('sha256', $sessionToken))->first();
+        $session = Session::query()->where('tokenHash', hash('sha256', $sessionToken))->first();
         if (! $session || $session->revokedAt || now()->gte($session->expiresAt)) {
             throw ValidationException::withMessages(['sessionToken' => 'Session expired.']);
         }
-        DB::table('Session')->where('id', $session->id)->update(['revokedAt' => now()]);
-        $user = DB::table('User')->where('id', $session->userId)->first();
-        $guestId = DB::table('GuestAccount')->where('userId', $user->id)->value('id');
+        $session->forceFill(['revokedAt' => now()])->save();
+        $user = User::query()->find($session->userId);
+        if (!$user) throw ValidationException::withMessages(['sessionToken' => 'Session user no longer exists.']);
+        $guestId = GuestAccount::query()->where('userId', $user->id)->value('id');
         return $this->issue($user->id, $user->email, (bool) $guestId, $guestId);
     }
 
     public function logout(string $sessionToken): array
     {
-        DB::table('Session')->where('tokenHash', hash('sha256', $sessionToken))->whereNull('revokedAt')->update(['revokedAt' => now()]);
+        Session::query()->where('tokenHash', hash('sha256', $sessionToken))->whereNull('revokedAt')->update(['revokedAt' => now()]);
         return ['ok' => true];
     }
 
@@ -111,16 +116,16 @@ class VeeproAuthService
         if (! hash_equals($expected, $encodedSignature)) return null;
         $payload = json_decode(base64_decode(strtr($encodedPayload, '-_', '+/')), false);
         if (! $payload || ($payload->exp ?? 0) < time() || empty($payload->sid)) return null;
-        $session = DB::table('Session')->where('id', $payload->sid)->whereNull('revokedAt')->first();
+        $session = Session::query()->where('id', $payload->sid)->whereNull('revokedAt')->first();
         if (! $session || now()->gte($session->expiresAt)) return null;
-        return DB::table('User')->where('id', $session->userId)->first();
+        return User::query()->find($session->userId);
     }
 
     private function issue(string $userId, string $email, bool $guest, ?string $guestId = null, ?string $sessionToken = null): array
     {
         $sessionToken ??= Str::random(64);
         $sessionId = Str::random(25);
-        DB::table('Session')->insert([
+        Session::query()->create([
             'id' => $sessionId,
             'userId' => $userId,
             'tokenHash' => hash('sha256', $sessionToken),
