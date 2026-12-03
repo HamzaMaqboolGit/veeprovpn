@@ -2,16 +2,20 @@
 
 ## Existing database
 
-1. Point the Hostinger document root at `veepro-laravel/public`.
-2. Copy `.env.example` to `.env` outside the public directory.
-3. Set `APP_KEY`, `APP_URL`, `PROXY_CREDENTIALS_KEY`, and the individual `DB_*` variables. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used. Keep `PROXY_CREDENTIALS_KEY` stable after any credentials have been encrypted.
-4. Run `composer install --no-dev --optimize-autoloader`.
-5. Run the additive Laravel migrations with `php artisan migrate --force`; these create only Laravel infrastructure tables (`sessions`, cache/jobs, and Sanctum tokens).
-6. Run `php artisan veepro:db-check --json` and require a real `SELECT 1` result before enabling traffic.
-7. Run `php artisan veepro:seed-system`; it inserts only missing roles, permissions, settings, packages, and system email templates. Existing values, prices, flags, relationships, and customized templates are never overwritten.
-8. Run `php artisan veepro:seed-geography` to add missing countries/regions without replacing existing rows.
-9. Create an administrator interactively: `php artisan veepro:admin-create admin@example.com --name="VEEPRO Admin"`.
-10. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.
+1. Select PHP 8.3 or newer for the Hostinger website. Verify from the website directory with `php -v`.
+2. Point the Hostinger document root at `veepro-laravel/public` (only `public/` is web-accessible).
+3. Copy `.env.example` to `.env` outside the public directory.
+4. Set `APP_KEY`, `APP_URL`, `PROXY_CREDENTIALS_KEY`, and the individual `DB_*` variables. `DATABASE_URL` and `DATABASE_ADMIN_URL` are not used. Keep `PROXY_CREDENTIALS_KEY` stable after any credentials have been encrypted.
+5. Run `composer install --no-dev --optimize-autoloader --no-interaction`.
+6. Run `php artisan migrate --force`; the Laravel migrations are additive and create only framework infrastructure tables (`sessions`, cache/jobs, and Sanctum tokens).
+7. Run `php artisan veepro:db-check --json` and require a real `SELECT 1` result, no missing tables/columns, and no missing required settings before enabling traffic.
+8. Run `php artisan veepro:seed-system`; it inserts only missing roles, permissions, settings, packages, and system email templates. Existing values, prices, flags, relationships, and customized templates are never overwritten.
+9. Run `php artisan veepro:seed-geography` to add missing countries/regions without replacing existing rows.
+10. Create an administrator interactively: `php artisan veepro:admin-create admin@example.com --name="VEEPRO Admin"`.
+11. Run `php artisan optimize` after `.env` and migrations are final, then smoke-test `/`, `/api/v1/health`, and `/api/v1/health/database`.
+12. Do not run `migrate:fresh`, `db:wipe`, or any command that drops existing tables.
+
+Frontend assets are compiled before upload with `npm ci && npm run build`; Node.js is not required as a Hostinger production runtime. Upload the generated `public/build` files with the Laravel application.
 
 ## Fresh installation
 
