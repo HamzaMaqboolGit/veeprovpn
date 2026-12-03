@@ -122,7 +122,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 Route::post('/popup-templates/{id}/deactivate', fn (string $id, AdminController $controller) => $controller->toggle('popup-templates', $id, false));
                 Route::put('/roles/{id}/permissions', [AdminController::class, 'rolePermissions']);
                 Route::post('/support-tickets/{id}/messages', [AdminController::class, 'ticketMessages']);
-                foreach (['users', 'admin-users', 'subscriptions', 'payments', 'proxy-servers', 'features', 'notifications', 'feedback', 'campaigns', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'email-delivery-logs', 'audit-logs', 'roles', 'permissions'] as $resource) {
+                foreach (['users', 'admin-users', 'guest-accounts', 'devices', 'subscriptions', 'payments', 'invoices', 'refunds', 'proxy-servers', 'proxy-sessions', 'server-health', 'bandwidth-usage', 'usage-records', 'usage-quotas', 'features', 'notifications', 'user-notifications', 'user-preferences', 'feedback', 'campaigns', 'campaign-events', 'popup-templates', 'coupons', 'coupon-redemptions', 'support-tickets', 'email-templates', 'email-delivery-logs', 'audit-logs', 'login-attempts', 'background-jobs', 'scheduled-jobs', 'rate-limit-records', 'stripe-webhook-events', 'countries', 'regions', 'roles', 'permissions'] as $resource) {
                     Route::get('/'.$resource, [AdminController::class, 'index']);
                 }
             });

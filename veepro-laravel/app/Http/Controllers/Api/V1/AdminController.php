@@ -12,7 +12,20 @@ use Symfony\Component\Process\Process;
 
 class AdminController
 {
-    private const TABLES = ['users' => 'User', 'admin-users' => 'User', 'subscriptions' => 'Subscription', 'payments' => 'Payment', 'proxy-servers' => 'ProxyServer', 'features' => 'Feature', 'notifications' => 'Notification', 'feedback' => 'Feedback', 'campaigns' => 'Campaign', 'popup-templates' => 'PopupTemplate', 'coupons' => 'Coupon', 'support-tickets' => 'SupportTicket', 'email-templates' => 'EmailTemplate', 'email-delivery-logs' => 'EmailDeliveryLog', 'audit-logs' => 'AuditLog', 'roles' => 'Role', 'permissions' => 'Permission'];
+    private const TABLES = [
+        'users' => 'User', 'admin-users' => 'User', 'guest-accounts' => 'GuestAccount', 'devices' => 'Device',
+        'subscriptions' => 'Subscription', 'payments' => 'Payment', 'invoices' => 'Invoice', 'refunds' => 'Refund',
+        'proxy-servers' => 'ProxyServer', 'proxy-sessions' => 'ProxySession', 'server-health' => 'ServerHealth',
+        'bandwidth-usage' => 'BandwidthUsage', 'usage-records' => 'UsageRecord', 'usage-quotas' => 'UsageQuota',
+        'features' => 'Feature', 'notifications' => 'Notification', 'user-notifications' => 'UserNotification',
+        'user-preferences' => 'UserPreference', 'feedback' => 'Feedback', 'campaigns' => 'Campaign',
+        'campaign-events' => 'CampaignEvent', 'popup-templates' => 'PopupTemplate', 'coupons' => 'Coupon',
+        'coupon-redemptions' => 'CouponRedemption', 'support-tickets' => 'SupportTicket', 'email-templates' => 'EmailTemplate',
+        'email-delivery-logs' => 'EmailDeliveryLog', 'audit-logs' => 'AuditLog', 'login-attempts' => 'LoginAttempt',
+        'background-jobs' => 'BackgroundJob', 'scheduled-jobs' => 'ScheduledJob', 'rate-limit-records' => 'RateLimitRecord',
+        'stripe-webhook-events' => 'StripeWebhookEvent', 'countries' => 'Country', 'regions' => 'Region',
+        'roles' => 'Role', 'permissions' => 'Permission',
+    ];
 
     private const FIELDS = [
         'features' => ['key', 'name', 'enabled'],
@@ -56,7 +69,13 @@ class AdminController
         }
         $table = self::TABLES[$resource];
         $query = DB::table($table);
-        if ($resource === 'admin-users') $query->whereIn('id', fn ($q) => $q->select('userId')->from('UserRole'));
+        if ($resource === 'admin-users') {
+            $query->whereIn('id', function ($q): void {
+                $q->select('link.userId')->from('UserRole as link')
+                    ->join('Role as role', 'role.id', '=', 'link.roleId')
+                    ->whereIn('role.name', ['ADMIN', 'SUPER_ADMIN']);
+            });
+        }
         if (in_array($resource, ['users', 'admin-users'], true)) {
             $search = trim((string) $request->query('search', ''));
             if ($search !== '') $query->where(fn ($builder) => $builder->where('email', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%"));
