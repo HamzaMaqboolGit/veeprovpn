@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Stripe\StripeClient;
+use Symfony\Component\Process\Process;
 
 class AdminController
 {
@@ -43,6 +45,112 @@ class AdminController
     public function settings()
     {
         return DB::table('GlobalSetting')->orderBy('key')->get()->map(function ($row) { if (preg_match('/secret|password|token|credential|apikey/i', (string) $row->key)) $row->value = null; return $row; });
+    }
+
+    public function saveSettingsBatch(Request $request)
+    {
+        $data = $request->validate(['settings' => ['required', 'array', 'min:1', 'max:100'], 'settings.*.key' => ['required', 'string', 'max:191'], 'settings.*.value' => ['present']]);
+        $saved = [];
+        DB::transaction(function () use ($data, &$saved): void {
+            foreach ($data['settings'] as $setting) {
+                $key = $setting['key'];
+                if (preg_match('/secret|password|token|credential|apikey/i', $key) && ($setting['value'] === '••••••••' || $setting['value'] === '')) {
+                    $saved[] = ['key' => $key, 'saved' => DB::table('GlobalSetting')->where('key', $key)->exists(), 'unchanged' => true];
+                    continue;
+                }
+                $value = is_string($setting['value']) ? $setting['value'] : json_encode($setting['value'], JSON_UNESCAPED_SLASHES);
+                DB::table('GlobalSetting')->updateOrInsert(['key' => $key], ['value' => $value, 'updatedAt' => now()]);
+                $saved[] = ['key' => $key, 'saved' => true];
+            }
+        });
+        return response()->json(['saved' => true, 'settings' => $saved]);
+    }
+
+    public function stripeTest(Request $request)
+    {
+        $mode = $request->input('mode') === 'live' ? 'live' : 'test';
+        $envKey = $mode === 'live' ? 'STRIPE_LIVE_SECRET_KEY' : 'STRIPE_TEST_SECRET_KEY';
+        $secret = env($envKey) ?: env('STRIPE_SECRET_KEY');
+        if (!$secret) return response()->json(['message' => "Configure the {$mode} Stripe secret key first"], 422);
+        if (!preg_match('/^sk_(test|live)_/', $secret)) return response()->json(['message' => 'Stripe secret key format is invalid'], 422);
+        try {
+            (new StripeClient($secret))->balance->retrieve();
+            return response()->json(['connected' => true, 'mode' => $mode, 'testedAt' => now()->toISOString()]);
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Stripe rejected the configured credentials'], 422);
+        }
+    }
+
+    public function infrastructure()
+    {
+        $started = microtime(true); $database = ['status' => 'Offline', 'responseMs' => 0, 'detail' => 'Database check failed'];
+        try { DB::select('SELECT 1 AS connection_check'); $database = ['status' => 'Healthy', 'responseMs' => (int) round((microtime(true) - $started) * 1000), 'detail' => 'MySQL connection verified']; } catch (\Throwable $e) { $database['detail'] = 'MySQL connection unavailable'; }
+        return response()->json(['environment' => app()->environment(), 'apiVersion' => 'v1', 'phpVersion' => PHP_VERSION, 'database' => $database, 'credentials' => 'Server-side credentials are protected']);
+    }
+
+    public function serviceHealth()
+    {
+        $started = microtime(true); $databaseStatus = 'Offline'; $databaseDetail = 'MySQL connection unavailable';
+        try { DB::select('SELECT 1 AS connection_check'); $databaseStatus = 'Healthy'; $databaseDetail = 'MySQL connection verified in '.(int) round((microtime(true) - $started) * 1000).'ms'; } catch (\Throwable) {}
+        $servers = DB::table('ProxyServer')->count(); $activeServers = DB::table('ProxyServer')->where('enabled', true)->where('maintenance', false)->count();
+        return response()->json(['services' => [
+            ['service' => 'MySQL database', 'status' => $databaseStatus, 'detail' => $databaseDetail],
+            ['service' => 'Backend API', 'status' => 'Healthy', 'detail' => 'API responding'],
+            ['service' => 'Stripe integration', 'status' => env('STRIPE_SECRET_KEY') || env('STRIPE_TEST_SECRET_KEY') || env('STRIPE_LIVE_SECRET_KEY') ? 'Configured' : 'Not Configured', 'detail' => 'Credentials are server-side'],
+            ['service' => 'SMTP service', 'status' => env('MAIL_HOST') ? 'Configured' : 'Not Configured', 'detail' => env('MAIL_HOST') ? 'SMTP settings are configured' : 'MAIL_HOST is not configured'],
+            ['service' => 'Proxy servers', 'status' => $activeServers > 0 ? 'Configured' : ($servers > 0 ? 'Degraded' : 'Not Configured'), 'detail' => "{$activeServers} active of {$servers} configured servers"],
+            ['service' => 'File storage', 'status' => env('BACKUP_DIR') ? 'Configured' : 'Not Configured', 'detail' => env('BACKUP_DIR') ? 'Backup storage directory is configured' : 'BACKUP_DIR is not configured'],
+        ]]);
+    }
+
+    public function backups()
+    {
+        $directory = env('BACKUP_DIR');
+        if (!$directory) return response()->json(['configured' => false, 'items' => [], 'message' => 'BACKUP_DIR is not configured on the server']);
+        if (!is_dir($directory)) @mkdir($directory, 0750, true);
+        $items = [];
+        foreach (glob(rtrim($directory, DIRECTORY_SEPARATOR).'/*.sql') ?: [] as $file) {
+            $items[] = ['name' => basename($file), 'sizeBytes' => (int) filesize($file), 'createdAt' => date(DATE_ATOM, (int) filemtime($file)), 'status' => 'Available'];
+        }
+        usort($items, fn (array $a, array $b): int => strcmp($b['createdAt'], $a['createdAt']));
+        return response()->json(['configured' => true, 'items' => $items]);
+    }
+
+    public function createBackup()
+    {
+        $directory = env('BACKUP_DIR'); $db = config('database.connections.mysql');
+        abort_unless($directory && is_array($db), 422, 'BACKUP_DIR and MySQL configuration are required for backups');
+        if (!is_dir($directory)) @mkdir($directory, 0750, true);
+        $name = 'veepro-'.now()->format('Y-m-d-His').'.sql'; $output = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$name;
+        $process = new Process(['mysqldump', '--host', (string) $db['host'], '--port', (string) ($db['port'] ?? 3306), '--user', (string) $db['username'], '--single-transaction', '--quick', '--result-file', $output, (string) $db['database']]);
+        $process->setEnv(['MYSQL_PWD' => (string) ($db['password'] ?? '')]); $process->setTimeout(300); $process->run();
+        if (!$process->isSuccessful()) { @unlink($output); return response()->json(['message' => 'mysqldump failed; no backup was created'], 503); }
+        return response()->json(['name' => $name, 'status' => 'Available'], 201);
+    }
+
+    public function deleteBackup(string $name)
+    {
+        $directory = env('BACKUP_DIR'); $safeName = basename($name);
+        abort_unless($directory && $safeName === $name && str_ends_with($safeName, '.sql'), 422, 'Invalid backup name');
+        $file = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$safeName;
+        abort_unless(is_file($file), 404, 'Backup not found');
+        unlink($file);
+        return response()->json(['ok' => true, 'name' => $safeName]);
+    }
+
+    public function feedbackIndex()
+    {
+        $items = DB::table('Feedback')->orderByDesc('createdAt')->limit(500)->get(); $total = $items->count();
+        $positive = $items->where('sentiment', 'POSITIVE')->count();
+        return response()->json(['items' => $items, 'summary' => ['total' => $total, 'positive' => $positive, 'negative' => $items->where('sentiment', 'NEGATIVE')->count(), 'reviewed' => $items->where('reviewed', true)->count(), 'resolved' => $items->where('resolved', true)->count(), 'satisfaction' => $total ? round($positive / $total * 100, 2) : 0]]);
+    }
+
+    public function updateFeedback(Request $request, string $id)
+    {
+        abort_unless(DB::table('Feedback')->where('id', $id)->exists(), 404);
+        $data = $request->validate(['reviewed' => ['sometimes', 'boolean'], 'resolved' => ['sometimes', 'boolean']]);
+        DB::table('Feedback')->where('id', $id)->update(array_merge($data, ['updatedAt' => now()]));
+        return response()->json(DB::table('Feedback')->where('id', $id)->first());
     }
 
     public function saveSetting(Request $request)
@@ -141,6 +249,44 @@ class AdminController
     public function usage()
     {
         return response()->json(['bandwidthBytes' => (string) DB::table('BandwidthUsage')->sum(DB::raw('COALESCE(downloadBytes,0)+COALESCE(uploadBytes,0)')), 'proxySessions' => DB::table('ProxySession')->count(), 'users' => DB::table('User')->count()]);
+    }
+
+    public function changeAdminSubscription(Request $request, string $id)
+    {
+        $data = $request->validate(['packageSlug' => ['required', 'string'], 'billingCycle' => ['nullable', 'in:monthly,yearly']]);
+        $subscription = DB::table('Subscription')->where('id', $id)->first();
+        $package = DB::table('Package')->where('slug', $data['packageSlug'])->where('active', true)->first();
+        abort_unless($subscription && $package, 422, 'Subscription or target package is unavailable');
+        $secret = env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        abort_unless($secret && $subscription->stripeSubscriptionId, 422, 'Subscription is not linked to Stripe');
+        $price = ($data['billingCycle'] ?? $subscription->billingCycle) === 'yearly' ? $package->stripeYearlyPriceId : $package->stripeMonthlyPriceId;
+        abort_unless($price, 422, 'Target package has no Stripe price configured');
+        try {
+            $stripe = new StripeClient($secret); $remote = $stripe->subscriptions->retrieve($subscription->stripeSubscriptionId); $item = $remote->items->data[0] ?? null;
+            abort_unless($item, 422, 'Stripe subscription has no billable item');
+            $stripe->subscriptions->update($subscription->stripeSubscriptionId, ['items' => [['id' => $item->id, 'price' => $price]], 'proration_behavior' => 'create_prorations']);
+        } catch (\Throwable) { return response()->json(['message' => 'Stripe rejected the subscription change'], 422); }
+        DB::table('Subscription')->where('id', $id)->update(['packageId' => $package->id, 'billingCycle' => $data['billingCycle'] ?? $subscription->billingCycle, 'status' => 'ACTIVE', 'canceledAt' => null]);
+        return response()->json(DB::table('Subscription')->where('id', $id)->first());
+    }
+
+    public function cancelAdminSubscription(Request $request, string $id)
+    {
+        $subscription = DB::table('Subscription')->where('id', $id)->first(); $secret = env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        abort_unless($subscription?->stripeSubscriptionId && $secret, 422, 'Subscription is not linked to Stripe');
+        $immediately = (bool) $request->boolean('immediately');
+        try { $stripe = new StripeClient($secret); $immediately ? $stripe->subscriptions->cancel($subscription->stripeSubscriptionId) : $stripe->subscriptions->update($subscription->stripeSubscriptionId, ['cancel_at_period_end' => true]); } catch (\Throwable) { return response()->json(['message' => 'Stripe rejected the cancellation'], 422); }
+        DB::table('Subscription')->where('id', $id)->update(['status' => $immediately ? 'CANCELED' : $subscription->status, 'canceledAt' => $immediately ? now() : $subscription->canceledAt]);
+        return response()->json(DB::table('Subscription')->where('id', $id)->first());
+    }
+
+    public function resumeAdminSubscription(string $id)
+    {
+        $subscription = DB::table('Subscription')->where('id', $id)->first(); $secret = env('STRIPE_SECRET_KEY') ?: (app()->environment('production') ? env('STRIPE_LIVE_SECRET_KEY') : env('STRIPE_TEST_SECRET_KEY'));
+        abort_unless($subscription?->stripeSubscriptionId && $secret, 422, 'Subscription is not linked to Stripe');
+        try { (new StripeClient($secret))->subscriptions->update($subscription->stripeSubscriptionId, ['cancel_at_period_end' => false]); } catch (\Throwable) { return response()->json(['message' => 'Stripe rejected the resume request'], 422); }
+        DB::table('Subscription')->where('id', $id)->update(['status' => 'ACTIVE', 'canceledAt' => null]);
+        return response()->json(DB::table('Subscription')->where('id', $id)->first());
     }
 
     private function defaults(string $resource): array

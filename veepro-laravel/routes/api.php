@@ -60,10 +60,21 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 Route::put('/locations/{id}', [CatalogController::class, 'updateLocation']);
                 Route::delete('/locations/{id}', [CatalogController::class, 'archiveLocation']);
                 Route::get('/dashboard', [AdminController::class, 'dashboard']);
-                Route::get('/health', [AdminController::class, 'health']);
+                Route::get('/health', [AdminController::class, 'serviceHealth']);
                 Route::get('/usage', [AdminController::class, 'usage']);
                 Route::get('/settings', [AdminController::class, 'settings']);
                 Route::post('/settings', [AdminController::class, 'saveSetting']);
+                Route::post('/settings/batch', [AdminController::class, 'saveSettingsBatch']);
+                Route::post('/settings/stripe/test', [AdminController::class, 'stripeTest']);
+                Route::get('/infrastructure', [AdminController::class, 'infrastructure']);
+                Route::get('/backups', [AdminController::class, 'backups']);
+                Route::post('/backups', [AdminController::class, 'createBackup']);
+                Route::delete('/backups/{name}', [AdminController::class, 'deleteBackup']);
+                Route::get('/feedback', [AdminController::class, 'feedbackIndex']);
+                Route::put('/feedback/{id}', [AdminController::class, 'updateFeedback']);
+                Route::post('/subscriptions/{id}/change', [AdminController::class, 'changeAdminSubscription']);
+                Route::post('/subscriptions/{id}/cancel', [AdminController::class, 'cancelAdminSubscription']);
+                Route::post('/subscriptions/{id}/resume', [AdminController::class, 'resumeAdminSubscription']);
                 foreach (['features', 'notifications', 'campaigns', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'roles', 'permissions', 'proxy-servers', 'users', 'admin-users'] as $resource) {
                     Route::post('/'.$resource, [AdminController::class, 'store']);
                     Route::put('/'.$resource.'/{id}', [AdminController::class, 'update']);
