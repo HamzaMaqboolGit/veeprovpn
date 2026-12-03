@@ -310,7 +310,12 @@ class AdminController
         $id = (string) Str::uuid(); $payload['id'] = $id;
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
         $payload = array_merge($this->defaults($resource), $payload);
-        if (in_array($resource, ['campaigns', 'notifications', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) { $payload['createdAt'] = now(); $payload['updatedAt'] = now(); }
+        // Notification has only createdAt in the preserved Prisma schema;
+        // every other resource in this list has both timestamp columns.
+        if (in_array($resource, ['campaigns', 'notifications', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) {
+            $payload['createdAt'] = now();
+            if ($resource !== 'notifications') $payload['updatedAt'] = now();
+        }
         DB::transaction(function () use ($resource, $payload, $id): void {
             DB::table(self::TABLES[$resource])->insert($payload);
             if ($resource === 'notifications') {
@@ -362,7 +367,7 @@ class AdminController
             if ($request->filled('password')) $payload['passwordEncrypted'] = $this->encryptCredential((string) $request->input('password')); else unset($payload['passwordEncrypted']);
         }
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
-        if (in_array($resource, ['campaigns', 'notifications', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) $payload['updatedAt'] = now();
+        if ($resource !== 'notifications' && in_array($resource, ['campaigns', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) $payload['updatedAt'] = now();
         DB::table(self::TABLES[$resource])->where('id', $id)->update($payload); return response()->json(DB::table(self::TABLES[$resource])->where('id', $id)->first());
     }
 

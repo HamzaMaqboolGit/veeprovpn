@@ -1,0 +1,21 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class VeeproSchemaWriteCompatibilityTest extends TestCase
+{
+    public function test_notification_admin_writes_match_the_legacy_schema(): void
+    {
+        $schema = file_get_contents(base_path('database/sql/VEEPRO-database-schema.sql'));
+        preg_match('/CREATE TABLE `Notification` \((.*?)\n\) DEFAULT/s', (string) $schema, $match);
+
+        $this->assertNotEmpty($match[1] ?? null);
+        $this->assertStringContainsString('`createdAt`', $match[1]);
+        $this->assertStringNotContainsString('`updatedAt`', $match[1]);
+
+        $controller = file_get_contents(base_path('app/Http/Controllers/Api/V1/AdminController.php'));
+        $this->assertStringContainsString('$resource !== \'notifications\'', $controller);
+    }
+}
