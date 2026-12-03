@@ -15,4 +15,7 @@ class Payment extends VeeproModel
             'updatedAt' => 'datetime',
         ];
     }
+
+    public function user() { return $this->belongsTo(User::class, 'userId', 'id'); }
+    public function refunds() { return $this->hasMany(Refund::class, 'paymentId', 'id'); }
 }

@@ -13,4 +13,6 @@ class SupportTicket extends VeeproModel
             'updatedAt' => 'datetime',
         ];
     }
+
+    public function messages() { return $this->hasMany(TicketMessage::class, 'ticketId', 'id'); }
 }
