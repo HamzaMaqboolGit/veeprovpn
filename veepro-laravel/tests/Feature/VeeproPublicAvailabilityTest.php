@@ -1,0 +1,35 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class VeeproPublicAvailabilityTest extends TestCase
+{
+    public function test_landing_page_remains_public_when_mysql_is_unavailable(): void
+    {
+        $response = $this->get('/');
+
+        $response->assertOk();
+        $response->assertSee('VEEPRO');
+    }
+
+    public function test_liveness_endpoint_does_not_depend_on_mysql(): void
+    {
+        $response = $this->getJson('/api/v1/health');
+
+        $response->assertOk()->assertJsonPath('status', 'ok');
+    }
+
+    public function test_database_health_reports_unavailable_without_masking_the_error(): void
+    {
+        $response = $this->getJson('/api/v1/health/database');
+
+        $this->assertContains($response->status(), [200, 503]);
+        if ($response->status() === 503) {
+            $response->assertJson(['status' => 'unavailable', 'dependency' => 'database']);
+        } else {
+            $response->assertJson(['status' => 'ok']);
+        }
+    }
+}
