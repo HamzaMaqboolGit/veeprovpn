@@ -22,7 +22,7 @@ class AdminController
         'support-tickets' => ['customerEmail', 'subject', 'category', 'priority', 'status', 'assignedAdminId'],
         'email-templates' => ['name', 'subject', 'category', 'trigger', 'variables', 'htmlContent', 'textContent', 'defaultHtmlContent', 'defaultTextContent', 'defaultSubject', 'enabled', 'isSystem'],
         'roles' => ['name'], 'permissions' => ['name'],
-        'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'passwordEncrypted', 'capacity', 'enabled', 'maintenance', 'locationId'],
+        'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
         'users' => ['email', 'name', 'phone'], 'admin-users' => ['email', 'name', 'phone'],
     ];
 
@@ -39,6 +39,8 @@ class AdminController
         $table = self::TABLES[$resource];
         $query = DB::table($table);
         if ($resource === 'admin-users') $query->whereIn('id', fn ($q) => $q->select('userId')->from('UserRole'));
+        if (in_array($resource, ['users', 'admin-users'], true)) return $query->limit(500)->get(['id', 'email', 'name', 'phone', 'emailVerifiedAt', 'createdAt', 'updatedAt']);
+        if ($resource === 'proxy-servers') return $query->orderBy('name')->limit(500)->get(['id', 'identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'capacity', 'enabled', 'maintenance', 'locationId']);
         return $query->limit(500)->get();
     }
 
@@ -81,6 +83,7 @@ class AdminController
                     continue;
                 }
                 $value = is_string($setting['value']) ? $setting['value'] : json_encode($setting['value'], JSON_UNESCAPED_SLASHES);
+                if ($this->isSecretSetting($key)) $value = $this->encryptCredential((string) $value);
                 DB::table('GlobalSetting')->updateOrInsert(['key' => $key], ['value' => $value, 'updatedAt' => now()]);
                 $saved[] = ['key' => $key, 'saved' => true];
             }
@@ -92,7 +95,8 @@ class AdminController
     {
         $mode = $request->input('mode') === 'live' ? 'live' : 'test';
         $envKey = $mode === 'live' ? 'STRIPE_LIVE_SECRET_KEY' : 'STRIPE_TEST_SECRET_KEY';
-        $secret = env($envKey) ?: env('STRIPE_SECRET_KEY');
+        $stored = DB::table('GlobalSetting')->where('key', $mode === 'live' ? 'Payments.liveSecretKey' : 'Payments.testSecretKey')->value('value');
+        $secret = ($stored ? $this->decryptCredential((string) $stored) : null) ?: (env($envKey) ?: env('STRIPE_SECRET_KEY'));
         if (!$secret) return response()->json(['message' => "Configure the {$mode} Stripe secret key first"], 422);
         if (!preg_match('/^sk_(test|live)_/', $secret)) return response()->json(['message' => 'Stripe secret key format is invalid'], 422);
         try {
@@ -178,7 +182,11 @@ class AdminController
     public function saveSetting(Request $request)
     {
         $data = $request->validate(['key' => ['required', 'string', 'max:255'], 'value' => ['nullable']]);
-        DB::table('GlobalSetting')->updateOrInsert(['key' => $data['key']], ['value' => is_string($data['value'] ?? null) ? $data['value'] : json_encode($data['value']), 'updatedAt' => now()]);
+        $existing = DB::table('GlobalSetting')->where('key', $data['key'])->exists();
+        if ($this->isSecretSetting($data['key']) && (($data['value'] ?? null) === '••••••••' || ($data['value'] ?? null) === null)) return response()->json(['key' => $data['key'], 'saved' => $existing, 'unchanged' => true]);
+        $value = is_string($data['value'] ?? null) ? $data['value'] : json_encode($data['value']);
+        if ($this->isSecretSetting($data['key'])) $value = $this->encryptCredential((string) $value);
+        DB::table('GlobalSetting')->updateOrInsert(['key' => $data['key']], ['value' => $value, 'updatedAt' => now()]);
         return response()->json(['key' => $data['key']]);
     }
 
@@ -189,6 +197,10 @@ class AdminController
         if ($resource === 'users' || $resource === 'admin-users') {
             $request->validate(['email' => ['required', 'email'], 'name' => ['nullable', 'string', 'max:191'], 'password' => ['required', 'string', 'min:8']]);
             $payload['email'] = strtolower($payload['email']); $payload['passwordHash'] = Hash::make((string) $request->input('password')); unset($payload['password']);
+        }
+        if ($resource === 'proxy-servers') {
+            $payload['passwordEncrypted'] = $this->encryptCredential((string) $request->input('password', ''));
+            unset($payload['username']);
         }
         $id = (string) Str::uuid(); $payload['id'] = $id;
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
@@ -203,6 +215,10 @@ class AdminController
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404); abort_unless(DB::table(self::TABLES[$resource])->where('id', $id)->exists(), 404);
         $payload = $request->only(self::FIELDS[$resource]);
         if ($resource === 'users' || $resource === 'admin-users') { if ($request->filled('password')) $payload['passwordHash'] = Hash::make((string) $request->input('password')); unset($payload['password']); }
+        if ($resource === 'proxy-servers') {
+            if ($request->filled('password')) $payload['passwordEncrypted'] = $this->encryptCredential((string) $request->input('password')); else unset($payload['passwordEncrypted']);
+            unset($payload['username']);
+        }
         foreach (['configuration', 'variables', 'packageIds', 'billingCycles'] as $jsonField) if (array_key_exists($jsonField, $payload) && is_array($payload[$jsonField])) $payload[$jsonField] = json_encode($payload[$jsonField]);
         if (in_array($resource, ['campaigns', 'notifications', 'popup-templates', 'coupons', 'support-tickets', 'email-templates', 'users', 'admin-users'], true)) $payload['updatedAt'] = now();
         DB::table(self::TABLES[$resource])->where('id', $id)->update($payload); return response()->json(DB::table(self::TABLES[$resource])->where('id', $id)->first());
@@ -311,6 +327,32 @@ class AdminController
         try { (new StripeClient($secret))->subscriptions->update($subscription->stripeSubscriptionId, ['cancel_at_period_end' => false]); } catch (\Throwable) { return response()->json(['message' => 'Stripe rejected the resume request'], 422); }
         DB::table('Subscription')->where('id', $id)->update(['status' => 'ACTIVE', 'canceledAt' => null]);
         return response()->json(DB::table('Subscription')->where('id', $id)->first());
+    }
+
+    private function isSecretSetting(string $key): bool
+    {
+        return (bool) preg_match('/secret|password|credential|token|apikey|privatekey/i', $key);
+    }
+
+    private function encryptCredential(string $value): string
+    {
+        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        abort_unless($secret !== '', 422, 'PROXY_CREDENTIALS_KEY is required to store credentials');
+        $iv = random_bytes(12); $tag = ''; $ciphertext = openssl_encrypt($value, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
+        abort_unless($ciphertext !== false, 500, 'Credential encryption failed');
+        return base64_encode($iv).'.'.base64_encode($tag).'.'.base64_encode($ciphertext);
+    }
+
+    private function decryptCredential(string $value): ?string
+    {
+        if ($value === '') return null;
+        $secret = (string) env('PROXY_CREDENTIALS_KEY');
+        if ($secret === '') return null;
+        $parts = explode('.', $value);
+        if (count($parts) !== 3) return $value;
+        [$iv, $tag, $ciphertext] = array_map('base64_decode', $parts);
+        $plain = openssl_decrypt($ciphertext, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
+        return $plain === false ? null : $plain;
     }
 
     private function defaults(string $resource): array
