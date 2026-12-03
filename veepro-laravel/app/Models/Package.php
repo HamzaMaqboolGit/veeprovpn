@@ -23,4 +23,6 @@ class Package extends VeeproModel
     public function locations() { return $this->belongsToMany(Location::class, 'PackageLocation', 'packageId', 'locationId'); }
     public function servers() { return $this->belongsToMany(ProxyServer::class, 'PackageServer', 'packageId', 'serverId'); }
     public function subscriptions() { return $this->hasMany(Subscription::class, 'packageId', 'id'); }
+    public function usageQuotas() { return $this->hasMany(UsageQuota::class, 'packageId', 'id'); }
+    public function campaigns() { return $this->hasMany(Campaign::class, 'packageId', 'id'); }
 }

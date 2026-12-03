@@ -19,4 +19,6 @@ class Campaign extends VeeproModel
 
     public function events() { return $this->hasMany(CampaignEvent::class, 'campaignId', 'id'); }
     public function package() { return $this->belongsTo(Package::class, 'packageId', 'id'); }
+    public function popupTemplate() { return $this->belongsTo(PopupTemplate::class, 'popupTemplateId', 'id'); }
+    public function notifications() { return $this->hasMany(Notification::class, 'campaignId', 'id'); }
 }
