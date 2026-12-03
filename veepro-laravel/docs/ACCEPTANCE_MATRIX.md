@@ -6,7 +6,7 @@ This matrix is intentionally evidence-based. A local build is not treated as pro
 |---|---|---|
 | Laravel application boots | `php artisan test`, root feature test | Passed locally |
 | Production assets compile | `npm run build` | Passed locally |
-| API route parity foundation | `php artisan route:list --path=api/v1`, `VeeproApiContractTest` | 137 routes present; 128 legacy route assertions pass |
+| API route parity foundation | `php artisan route:list --path=api/v1`, `VeeproApiContractTest` | 141 routes present; 132 legacy route assertions pass |
 | Legacy SQL preserved | `database/sql/VEEPRO-database-schema.sql` | 53 legacy tables plus additive Laravel tables |
 | Non-destructive existing-DB migration | `2026_12_03_000000_verify_veepro_compatibility.php` | Additive only |
 | Real MySQL authentication | `php artisan veepro:db-check --json` against Hostinger | Not run from this workspace |

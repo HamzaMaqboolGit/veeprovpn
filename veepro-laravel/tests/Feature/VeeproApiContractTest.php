@@ -31,6 +31,8 @@ class VeeproApiContractTest extends TestCase
             'POST api/v1/auth/logout',
             'POST api/v1/auth/forgot-password',
             'POST api/v1/auth/reset-password',
+            'POST api/v1/auth/verify-email',
+            'POST api/v1/auth/resend-verification',
             'POST api/v1/auth/checkout',
             'GET api/v1/auth/me',
             'POST api/v1/auth/me',

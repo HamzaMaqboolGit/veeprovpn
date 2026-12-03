@@ -32,6 +32,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
         Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+        Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
         Route::get('/packages', [CatalogController::class, 'packages']);
         Route::get('/countries', [CatalogController::class, 'countries']);
         Route::get('/regions', [CatalogController::class, 'regions']);
@@ -67,6 +68,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('/auth/sessions/{id}/revoke', [AuthController::class, 'revokeSession']);
             Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
             Route::post('/auth/delete-account', [AuthController::class, 'deleteAccount']);
+            Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification']);
             // These mutations intentionally retain the original top-level
             // catalog paths used by the existing admin client.
             Route::middleware('admin')->group(function (): void {

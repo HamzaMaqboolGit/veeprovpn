@@ -6,7 +6,7 @@ This directory is a parallel replacement. The original NestJS, Next.js, Prisma, 
 
 | Existing capability | Existing source | Laravel replacement target | Status |
 |---|---|---|---|
-| Authentication, registration, login, guest sessions, refresh, logout, password reset | `apps/api/src/auth/*` | Sanctum tokens, session guards, legacy `PasswordResetToken` workflow, `AuthController`, policies | Core implementation present; password reset tokens are hashed, single-use, expiring and session-revoking |
+| Authentication, registration, login, guest sessions, refresh, logout, password reset, email verification | `apps/api/src/auth/*` | Sanctum tokens, session guards, legacy `PasswordResetToken`/`EmailVerificationToken` workflows, `AuthController`, policies | Tokens are hashed, single-use, expiring and session-revoking where applicable; SMTP acceptance remains production-gated |
 | Users, admin users, roles, permissions, sessions, devices | `apps/api/src/admin/admin.controller.ts`, Prisma schema | Explicit Eloquent models and policies for existing tables | Auth and core admin APIs present; compatibility testing pending |
 | Packages, features, locations, countries, regions, proxy servers | `apps/api/src/catalog/*`, `apps/api/src/admin/admin.controller.ts` | Catalog/admin controllers and Eloquent relationships | Public catalog and admin CRUD/action routes present; live-schema testing pending |
 | Subscriptions, checkout, invoices, payments, coupons, Stripe webhooks | `apps/api/src/auth/auth.controller.ts`, `payments.controller.ts` | Stripe PHP SDK, transactional webhook handlers | Checkout/webhook and subscription actions present; live Stripe acceptance pending |

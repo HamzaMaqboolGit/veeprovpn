@@ -20,7 +20,9 @@ class AuthController
     public function register(Request $request): JsonResponse
     {
         $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string', 'min:8'], 'name' => ['required', 'string', 'min:1']]);
-        return response()->json($this->auth->register($data['email'], $data['password'], $data['name']));
+        $result = $this->auth->register($data['email'], $data['password'], $data['name']);
+        $this->sendVerification($result['user']['id'], $result['user']['email']);
+        return response()->json($result);
     }
 
     public function login(Request $request): JsonResponse
@@ -95,6 +97,29 @@ class AuthController
         });
 
         return response()->json(['ok' => true]);
+    }
+
+    public function verifyEmail(Request $request): JsonResponse
+    {
+        $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
+        $verification = DB::table('EmailVerificationToken')
+            ->where('tokenHash', hash('sha256', $data['token']))
+            ->whereNull('usedAt')->where('expiresAt', '>', now())->first();
+        if (! $verification) return response()->json(['message' => 'The email verification token is invalid or expired.'], 422);
+
+        DB::transaction(function () use ($verification): void {
+            DB::table('User')->where('id', $verification->userId)->update(['emailVerifiedAt' => now(), 'updatedAt' => now()]);
+            DB::table('EmailVerificationToken')->where('id', $verification->id)->update(['usedAt' => now()]);
+        });
+
+        return response()->json(['ok' => true, 'emailVerified' => true]);
+    }
+
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->emailVerifiedAt) $this->sendVerification($user->id, $user->email);
+        return response()->json(['message' => 'If verification is required, a new verification email has been sent.']);
     }
 
     public function me(Request $request): JsonResponse
@@ -280,5 +305,22 @@ class AuthController
         $invoice = DB::table('Invoice')->where('id', $id)->where('userId', $request->user()->id)->first();
         abort_unless($invoice, 404);
         return response()->json(['invoice' => $invoice, 'receiptUrl' => $invoice->receiptUrl ?? null]);
+    }
+
+    private function sendVerification(string $userId, string $email): void
+    {
+        $rawToken = Str::random(64);
+        DB::table('EmailVerificationToken')->where('userId', $userId)->whereNull('usedAt')->update(['usedAt' => now()]);
+        DB::table('EmailVerificationToken')->insert([
+            'id' => (string) Str::uuid(), 'userId' => $userId,
+            'tokenHash' => hash('sha256', $rawToken), 'expiresAt' => now()->addDay(),
+        ]);
+        try {
+            Mail::raw("Use this one-time VEEPRO email verification token within 24 hours:\n\n{$rawToken}", function ($message) use ($email): void {
+                $message->to($email)->subject('Verify your VEEPRO email address');
+            });
+        } catch (\Throwable $exception) {
+            Log::warning('VEEPRO email verification delivery failed', ['mailer_error' => get_class($exception)]);
+        }
     }
 }
