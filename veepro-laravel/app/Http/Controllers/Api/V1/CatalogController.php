@@ -131,7 +131,10 @@ class CatalogController
     {
         abort_unless(DB::table('Package')->where('id', $id)->exists(), 404);
         abort_if(DB::table('Subscription')->where('packageId', $id)->whereIn('status', ['ACTIVE', 'TRIALING'])->exists(), 400, 'Package is assigned to active subscriptions and cannot be deleted');
-        abort_if((string) DB::table('GlobalSetting')->where('key', 'defaultFreePackageId')->value('value') === $id, 400, 'Default free package must be changed before deletion');
+        $defaultPackageValue = DB::table('GlobalSetting')->where('key', 'defaultFreePackageId')->value('value');
+        $defaultPackageId = json_decode((string) $defaultPackageValue, true);
+        $defaultPackageId = json_last_error() === JSON_ERROR_NONE ? $defaultPackageId : $defaultPackageValue;
+        abort_if((string) $defaultPackageId === $id, 400, 'Default free package must be changed before deletion');
         DB::table('Package')->where('id', $id)->update(['active' => false]);
         return response()->json(DB::table('Package')->where('id', $id)->first());
     }
