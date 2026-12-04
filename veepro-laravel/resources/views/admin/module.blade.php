@@ -31,7 +31,7 @@
                     @elseif(in_array($field, ['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'unlimitedBandwidth', 'popular', 'published', 'bannerEnabled', 'autoPopupEnabled'], true))
                         <x-admin.toggle name="{{ $field }}" :checked="filter_var($fieldValue, FILTER_VALIDATE_BOOLEAN)" />
                     @elseif(in_array($field, ['startsAt', 'endsAt', 'expiresAt', 'scheduledAt'], true))
-                        <input type="datetime-local" name="{{ $field }}" value="{{ $fieldValue ? str_replace(' ', 'T', substr((string) $fieldValue, 0, 16)) : '' }}">
+                        <input class="vp-date-control" type="datetime-local" name="{{ $field }}" value="{{ $fieldValue ? str_replace(' ', 'T', substr((string) $fieldValue, 0, 16)) : '' }}">
                     @elseif(in_array($field, ['lightBackgroundColor', 'darkBackgroundColor', 'lightTextColor', 'darkTextColor'], true) && preg_match('/^#[0-9a-f]{6}$/i', (string) $fieldValue))
                         <input type="color" name="{{ $field }}" value="{{ $fieldValue }}">
                     @else
