@@ -6,6 +6,14 @@ use Tests\TestCase;
 
 class VeeproPublicAvailabilityTest extends TestCase
 {
+    public function test_database_failures_in_admin_web_requests_have_a_controlled_503_handler(): void
+    {
+        $bootstrap = file_get_contents(base_path('bootstrap/app.php'));
+
+        $this->assertStringContainsString("if (\$databaseFailure && \$request->is('admin/*'))", $bootstrap);
+        $this->assertStringContainsString("return response('Database unavailable', 503", $bootstrap);
+    }
+
     public function test_landing_page_remains_public_when_mysql_is_unavailable(): void
     {
         $response = $this->get('/');

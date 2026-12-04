@@ -19,11 +19,24 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (Throwable $exception, Request $request) {
+            $databaseFailure = $exception instanceof QueryException
+                || $exception instanceof \PDOException
+                || $exception->getPrevious() instanceof \PDOException
+                || $exception->getPrevious() instanceof QueryException;
+
+            if ($databaseFailure && $request->is('admin/*')) {
+                if ($request->expectsJson()) {
+                    return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
+                }
+
+                return response('Database unavailable', 503, ['Content-Type' => 'text/plain; charset=UTF-8']);
+            }
+
             if (! $request->is('api/*')) {
                 return null;
             }
 
-            if ($exception instanceof QueryException || $exception instanceof \PDOException) {
+            if ($databaseFailure) {
                 return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
             }
 
