@@ -55,6 +55,8 @@ class VeeproSchemaWriteCompatibilityTest extends TestCase
         $this->assertStringContainsString('syncLocationRelations', $controller);
         $this->assertStringContainsString('PackageLocation', $controller);
         $this->assertStringContainsString("where('locationId', \$locationId)->update(['locationId' => null])", $controller);
+        $this->assertStringContainsString("\$request->has('packageIds')", $controller);
+        $this->assertStringContainsString("\$request->has('serverIds')", $controller);
     }
 
     public function test_blade_package_editor_exposes_non_destructive_duplicate_and_active_actions(): void

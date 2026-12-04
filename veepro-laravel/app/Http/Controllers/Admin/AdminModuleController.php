@@ -613,10 +613,14 @@ class AdminModuleController
         if (! $request->hasAny(['packageIds', 'serverIds'])) return;
         [$packageIds, $serverIds] = $this->locationRelationIds($request);
         DB::transaction(function () use ($locationId, $packageIds, $serverIds): void {
-            DB::table('PackageLocation')->where('locationId', $locationId)->delete();
-            if ($packageIds !== []) DB::table('PackageLocation')->insert(array_map(fn (string $packageId): array => ['packageId' => $packageId, 'locationId' => $locationId], $packageIds));
-            DB::table('ProxyServer')->where('locationId', $locationId)->update(['locationId' => null]);
-            if ($serverIds !== []) DB::table('ProxyServer')->whereIn('id', $serverIds)->update(['locationId' => $locationId]);
+            if ($packageIds !== null) {
+                DB::table('PackageLocation')->where('locationId', $locationId)->delete();
+                if ($packageIds !== []) DB::table('PackageLocation')->insert(array_map(fn (string $packageId): array => ['packageId' => $packageId, 'locationId' => $locationId], $packageIds));
+            }
+            if ($serverIds !== null) {
+                DB::table('ProxyServer')->where('locationId', $locationId)->update(['locationId' => null]);
+                if ($serverIds !== []) DB::table('ProxyServer')->whereIn('id', $serverIds)->update(['locationId' => $locationId]);
+            }
         });
     }
 
@@ -626,10 +630,10 @@ class AdminModuleController
             if (is_array($value)) return array_values(array_unique(array_filter(array_map('strval', $value))));
             return array_values(array_unique(array_filter(preg_split('/[\\s,]+/', trim((string) $value)) ?: [])));
         };
-        $packageIds = $parse($request->input('packageIds', ''));
-        $serverIds = $parse($request->input('serverIds', ''));
-        abort_unless(DB::table('Package')->whereIn('id', $packageIds)->count() === count($packageIds), 422, 'One or more package IDs are invalid.');
-        abort_unless(DB::table('ProxyServer')->whereIn('id', $serverIds)->count() === count($serverIds), 422, 'One or more proxy server IDs are invalid.');
+        $packageIds = $request->has('packageIds') ? $parse($request->input('packageIds')) : null;
+        $serverIds = $request->has('serverIds') ? $parse($request->input('serverIds')) : null;
+        if ($packageIds !== null) abort_unless(DB::table('Package')->whereIn('id', $packageIds)->count() === count($packageIds), 422, 'One or more package IDs are invalid.');
+        if ($serverIds !== null) abort_unless(DB::table('ProxyServer')->whereIn('id', $serverIds)->count() === count($serverIds), 422, 'One or more proxy server IDs are invalid.');
         return [$packageIds, $serverIds];
     }
 
