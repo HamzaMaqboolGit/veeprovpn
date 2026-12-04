@@ -62,6 +62,13 @@ class VeeproDeploymentArtifactTest extends TestCase
         $this->assertStringContainsString('native PDO, Laravel query, schema, and system settings must all pass', $command);
     }
 
+    public function test_hostinger_scheduler_processes_bounded_database_queue_runs(): void
+    {
+        $consoleRoutes = file_get_contents(base_path('routes/console.php'));
+
+        $this->assertStringContainsString("Schedule::command('veepro:queue')->everyMinute()->withoutOverlapping()", $consoleRoutes);
+    }
+
     public function test_fresh_sql_contains_every_legacy_prisma_table_and_framework_support_table(): void
     {
         $prisma = file_get_contents(base_path('../packages/database/prisma/schema.prisma'));
