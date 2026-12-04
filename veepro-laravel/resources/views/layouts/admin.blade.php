@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title ?? 'VEEPRO Admin' }}</title>
-    @vite(['resources/css/veepro-shell.css', 'resources/css/veepro-admin.css', 'resources/css/veepro-users.css'])
+    @vite(['resources/css/veepro-shell.css', 'resources/css/veepro-admin.css', 'resources/css/veepro-users.css', 'resources/js/app.js'])
 </head>
 <body class="admin-body">
 <div class="admin-shell">
@@ -40,6 +40,12 @@
         @yield('content')
     </main>
 </div>
+@if(session('status') || $errors->any())
+<div class="vp-toast-stack" aria-live="polite">
+    @if(session('status'))<div class="vp-toast vp-toast-success" role="status"><span class="vp-toast-mark">✓</span><div><strong>Changes saved</strong><p>{{ session('status') }}</p></div><button type="button" data-toast-close aria-label="Dismiss notification">×</button><i></i></div>@endif
+    @if($errors->any())<div class="vp-toast vp-toast-error" role="alert"><span class="vp-toast-mark">!</span><div><strong>Action could not be completed</strong><p>{{ $errors->first() }}</p></div><button type="button" data-toast-close aria-label="Dismiss notification">×</button><i></i></div>@endif
+</div>
+@endif
 <script>
 (() => {
     const shell = document.querySelector('.vp-shell, .admin-shell');
@@ -50,7 +56,7 @@
         shell.classList.toggle('dark-mode', dark);
         toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
         toggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
-        toggle.innerHTML = dark ? '☀ <span>Light mode</span>' : '☾ <span>Dark mode</span>';
+        toggle.setAttribute('data-theme', dark ? 'dark' : 'light');
     };
     const saved = window.localStorage.getItem(storageKey);
     apply(saved === 'dark' || (saved === null && window.matchMedia('(prefers-color-scheme: dark)').matches));
