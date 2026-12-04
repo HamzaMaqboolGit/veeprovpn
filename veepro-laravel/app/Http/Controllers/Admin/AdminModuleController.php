@@ -504,6 +504,35 @@ class AdminModuleController
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record removed.');
     }
 
+    public function duplicatePackage(string $id)
+    {
+        $source = DB::table('Package')->where('id', $id)->first();
+        abort_unless($source, 404);
+        $newId = (string) Str::uuid();
+        $copy = collect((array) $source)->only([
+            'name', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'stripeProductId',
+            'stripeMonthlyPriceId', 'stripeYearlyPriceId', 'bandwidthBytes', 'unlimitedBandwidth',
+            'deviceLimit', 'displayOrder',
+        ])->all();
+        $copy['id'] = $newId;
+        $copy['name'] = $source->name.' copy';
+        $copy['slug'] = $source->slug.'-copy-'.substr(str_replace('-', '', $newId), 0, 8);
+        $copy['active'] = false;
+        $copy['popular'] = false;
+        DB::table('Package')->insert($copy);
+        $this->audit('CREATE', 'Package', $newId, 'packages', ['duplicatedFrom' => $id]);
+        return redirect()->route('admin.module', 'packages')->with('status', 'Package duplicated as an inactive package.');
+    }
+
+    public function setPackageActive(Request $request, string $id)
+    {
+        abort_unless(DB::table('Package')->where('id', $id)->exists(), 404);
+        $active = $request->boolean('active');
+        DB::table('Package')->where('id', $id)->update(['active' => $active]);
+        $this->audit($active ? 'ACTIVATE' : 'DEACTIVATE', 'Package', $id, 'packages');
+        return redirect()->route('admin.module', 'packages')->with('status', $active ? 'Package activated.' : 'Package deactivated.');
+    }
+
     private function validatedPayload(Request $request, string $module, string $table, bool $updating = false): array
     {
         $fields = self::EDITABLE[$module];

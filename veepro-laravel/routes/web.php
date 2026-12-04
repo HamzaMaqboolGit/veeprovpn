@@ -41,6 +41,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/module/{module}', [AdminModuleController::class, 'store'])->name('module.store');
     Route::put('/module/{module}/{id}', [AdminModuleController::class, 'update'])->name('module.update');
     Route::delete('/module/{module}/{id}', [AdminModuleController::class, 'destroy'])->name('module.destroy');
+    Route::post('/module/packages/{id}/duplicate', [AdminModuleController::class, 'duplicatePackage'])->name('module.package-duplicate');
+    Route::post('/module/packages/{id}/active', [AdminModuleController::class, 'setPackageActive'])->name('module.package-active');
     Route::post('/module/roles-permissions/{id}/permissions', [AdminModuleController::class, 'saveRolePermissions'])->name('module.permissions');
     Route::post('/module/support-tickets/{id}/messages', [AdminModuleController::class, 'addTicketMessage'])->name('module.ticket-message');
     Route::post('/module/user-feedback/{id}/status', [AdminModuleController::class, 'updateFeedback'])->name('module.feedback-status');

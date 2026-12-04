@@ -34,4 +34,4 @@ Set the Hostinger document root to `public/`, keep `.env` outside the public dir
 
 ## Current acceptance status
 
-Local PHP syntax checks, Laravel tests (25 tests / 436 assertions), Composer validation, Blade cache, deployment-artifact checks, and production asset builds pass. Live Hostinger MySQL, Stripe, SMTP, provider authorization, extension, and full page-by-page Blade acceptance still require an authorized runtime. See [docs/ACCEPTANCE_MATRIX.md](docs/ACCEPTANCE_MATRIX.md) before cutover.
+Local PHP syntax checks, Laravel tests (26 tests / 442 assertions), Composer validation, Blade cache, deployment-artifact checks, and production asset builds pass. Live Hostinger MySQL, Stripe, SMTP, provider authorization, extension, and full page-by-page Blade acceptance still require an authorized runtime. See [docs/ACCEPTANCE_MATRIX.md](docs/ACCEPTANCE_MATRIX.md) before cutover.

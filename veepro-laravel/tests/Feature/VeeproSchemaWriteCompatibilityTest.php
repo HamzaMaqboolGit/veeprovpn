@@ -56,4 +56,18 @@ class VeeproSchemaWriteCompatibilityTest extends TestCase
         $this->assertStringContainsString('PackageLocation', $controller);
         $this->assertStringContainsString("where('locationId', \$locationId)->update(['locationId' => null])", $controller);
     }
+
+    public function test_blade_package_editor_exposes_non_destructive_duplicate_and_active_actions(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Admin/AdminModuleController.php'));
+        $view = file_get_contents(base_path('resources/views/admin/module.blade.php'));
+        $routes = file_get_contents(base_path('routes/web.php'));
+
+        $this->assertStringContainsString('duplicatePackage', $controller);
+        $this->assertStringContainsString("'active' => false", $controller);
+        $this->assertStringContainsString('setPackageActive', $controller);
+        $this->assertStringContainsString('module.package-duplicate', $routes);
+        $this->assertStringContainsString('module.package-active', $routes);
+        $this->assertStringContainsString('Duplicate package', $view);
+    }
 }
