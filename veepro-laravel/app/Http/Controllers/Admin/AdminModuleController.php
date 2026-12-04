@@ -133,6 +133,10 @@ class AdminModuleController
         try {
             $query = $this->moduleQuery($module, $definition['table']);
             $columns = DB::getSchemaBuilder()->getColumnListing($definition['table']);
+            if ($module === 'proxy-servers') {
+                $preferred = ['name', 'identifier', 'hostname', 'ipAddress', 'port', 'protocol', 'locationId', 'enabled', 'maintenance', 'capacity', 'createdAt'];
+                $columns = array_values(array_filter($preferred, fn (string $column): bool => in_array($column, DB::getSchemaBuilder()->getColumnListing('ProxyServer'), true)));
+            }
             $sortColumn = in_array($sort, $columns, true) ? $sort : (in_array('createdAt', $columns, true) ? 'createdAt' : ($columns[0] ?? 'id'));
             $query->orderBy($sortColumn, $direction);
             if ($search !== '') {

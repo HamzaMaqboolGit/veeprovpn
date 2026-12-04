@@ -3,40 +3,51 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @php
+        $runtimeAppearance = null;
+        try { $runtimeAppearance = \Illuminate\Support\Facades\DB::table('AppearanceSetting')->where('published', true)->orderByDesc('updatedAt')->first(); } catch (\Throwable) { }
+        $runtimeTokens = $runtimeAppearance ? (json_decode((string) $runtimeAppearance->tokens, true) ?: []) : [];
+        $runtimeRadius = ['small' => '8px', 'medium' => '12px', 'large' => '16px', 'rounded' => '24px'][$runtimeTokens['radius'] ?? 'medium'] ?? '12px';
+    @endphp
     <title>{{ $title ?? 'VEEPRO Admin' }}</title>
     @vite(['resources/css/veepro-shell.css', 'resources/css/veepro-admin.css', 'resources/css/veepro-users.css', 'resources/js/app.js'])
 </head>
-<body class="admin-body">
+<body class="admin-body" data-configured-theme="{{ $runtimeTokens['theme'] ?? 'system' }}" style="--vp-user-blue:{{ $runtimeTokens['primary'] ?? '#2563EB' }};--vp-user-page:{{ $runtimeTokens['background'] ?? '#F6F8FB' }};--vp-user-sidebar:{{ $runtimeTokens['sidebar'] ?? '#0F172A' }};--vp-user-ink:{{ $runtimeTokens['text'] ?? '#0F172A' }};--vp-user-radius:{{ $runtimeRadius }}">
 <div class="admin-shell">
-    <aside class="vp-sidebar">
+    <aside class="vp-sidebar" aria-label="Primary navigation">
         <div class="vp-brand"><span class="vp-brand-mark">V</span><div><b>VEEPRO <em>VPN</em></b><small>Admin Console</small></div></div>
+        <div class="vp-sidebar-tools"><label class="vp-sidebar-search"><x-admin.icon name="search" size="16" /><input type="search" data-sidebar-search placeholder="Search menus…" aria-label="Search menus"><button type="button" data-sidebar-search-clear aria-label="Clear menu search">×</button></label><div class="vp-sidebar-actions"><button type="button" data-sidebar-expand>Expand all</button><button type="button" data-sidebar-collapse>Collapse all</button></div></div>
         @php($currentModule = request()->route('module'))
         @php($navGroups = [
             'WORKSPACE' => ['Users', 'Locations', 'Proxy Servers', 'Packages', 'Feature Manager', 'Payments', 'Subscriptions', 'Analytics', 'Notifications', 'Support Tickets'],
             'CONFIGURATION' => ['Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings', 'Offers & Campaigns', 'Popup Templates', 'Coupon Codes'],
             'SYSTEM' => ['Database & Infrastructure', 'Backups & Restore', 'System Health', 'Admin Users', 'Roles & Permissions', 'Audit Logs', 'Countries', 'Regions', 'Guest Accounts', 'Devices', 'Invoices', 'Refunds', 'Connection Sessions', 'Server Health', 'Usage Records', 'Campaign Events', 'Coupon Redemptions', 'Email Delivery Logs', 'Login Attempts', 'Stripe Webhook Events', 'User Feedback'],
         ])
-        <nav class="vp-sidebar-nav" aria-label="Admin navigation">
-            <div>
+        <nav class="vp-sidebar-nav" aria-label="Admin navigation" tabindex="0">
+            <div class="vp-nav-group" data-sidebar-group="overview">
                 @php($isDashboard = request()->routeIs('admin.dashboard'))
-                <div class="vp-nav-label">OVERVIEW</div>
-                <a class="vp-nav-link {{ $isDashboard ? 'active' : '' }}" href="{{ route('admin.dashboard') }}" @if($isDashboard) aria-current="page" @endif><x-admin.icon name="home" /><span>Overview</span></a>
+                <button class="vp-nav-label vp-nav-group-toggle" type="button" data-sidebar-group-toggle aria-expanded="true"><span>OVERVIEW</span><span class="vp-nav-chevron">⌄</span></button>
+                <div class="vp-nav-group-items"><a class="vp-nav-link {{ $isDashboard ? 'active' : '' }}" data-nav-label="Overview Dashboard" href="{{ route('admin.dashboard') }}" @if($isDashboard) aria-current="page" @endif><x-admin.icon name="home" /><span>Overview</span></a></div>
             </div>
             @foreach($navGroups as $label => $items)
-                <div>
-                    <div class="vp-nav-label">{{ $label }}</div>
+                @php($groupKey = strtolower(str_replace(' ', '-', $label)))
+                <div class="vp-nav-group" data-sidebar-group="{{ $groupKey }}">
+                    <button class="vp-nav-label vp-nav-group-toggle" type="button" data-sidebar-group-toggle aria-expanded="true"><span>{{ $label }}</span><span class="vp-nav-chevron">⌄</span></button>
+                    <div class="vp-nav-group-items">
                     @foreach($items as $item)
                         @php($moduleSlug = $item === 'Connection Sessions' ? 'proxy-sessions' : ($item === 'Analytics' ? 'usage-analytics' : \Illuminate\Support\Str::slug($item)))
                         @php($navIcon = match($item) { 'Users', 'Guest Accounts', 'Devices' => 'users', 'Locations', 'Countries', 'Regions' => 'globe', 'Proxy Servers', 'Server Health', 'Connection Sessions' => 'server', 'Packages', 'Feature Manager' => 'layers', 'Payments', 'Invoices', 'Refunds', 'Coupon Codes', 'Coupon Redemptions' => 'billing', 'Subscriptions' => 'calendar', 'Analytics', 'Usage Records', 'Bandwidth Usage' => 'chart', 'Notifications' => 'bell', 'Support Tickets' => 'headset', 'Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings' => 'settings', default => 'logs' })
                         @php($isActive = $currentModule === $moduleSlug)
-                        <a class="vp-nav-link {{ $isActive ? 'active' : '' }}" href="{{ route('admin.module', ['module' => $moduleSlug]) }}" @if($isActive) aria-current="page" @endif><x-admin.icon name="{{ $navIcon }}" /><span>{{ $item }}</span></a>
+                        <a class="vp-nav-link {{ $isActive ? 'active' : '' }}" data-nav-label="{{ $item }} {{ $moduleSlug }}" href="{{ route('admin.module', ['module' => $moduleSlug]) }}" @if($isActive) aria-current="page" @endif><x-admin.icon name="{{ $navIcon }}" /><span>{{ $item }}</span></a>
                     @endforeach
+                    </div>
                 </div>
             @endforeach
+            <div class="vp-sidebar-no-results" data-sidebar-no-results hidden>No matching menu items.</div>
         </nav>
     </aside>
     <main class="vp-main">
-        <header class="vp-header"><button class="vp-menu-toggle" type="button" data-menu-toggle aria-label="Open navigation"><x-admin.icon name="menu" size="20" /></button><div class="vp-global-search"><x-admin.icon name="search" /><input type="search" placeholder="Search anything…" aria-label="Global search"><kbd>⌘ K</kbd></div><div class="vp-header-actions"><details class="vp-header-menu"><summary class="vp-header-icon" aria-label="Notifications"><x-admin.icon name="bell" /><i></i></summary><div class="vp-popover"><strong>Notifications</strong><span>No new notifications.</span></div></details><button type="button" class="vp-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch theme"><x-admin.icon name="sun" size="17" /></button><details class="vp-profile-menu"><summary class="vp-profile"><span class="vp-avatar">{{ strtoupper(substr((string) auth()->user()?->name, 0, 2) ?: 'VA') }}</span><span><strong>{{ auth()->user()?->name ?? 'VEEPRO Admin' }}</strong><small>Administrator</small></span><span class="vp-profile-chevron">⌄</span></summary><div class="vp-popover vp-profile-popover"><strong>{{ auth()->user()?->email ?? 'Administrator' }}</strong><form method="post" action="{{ route('admin.logout') }}">@csrf<button type="submit">Sign out</button></form></div></details></div></header>
+        <header class="vp-header"><button class="vp-menu-toggle" type="button" data-menu-toggle aria-label="Open navigation"><x-admin.icon name="menu" size="20" /></button><div class="vp-global-search" role="search"><x-admin.icon name="search" /><input type="search" data-global-search placeholder="Search anything…" aria-label="Global search"><kbd>⌘ K</kbd></div><div class="vp-header-actions"><details class="vp-header-menu"><summary class="vp-header-icon" aria-label="Notifications"><x-admin.icon name="bell" /><i></i></summary><div class="vp-popover"><strong>Notifications</strong><span>No new notifications.</span></div></details><button type="button" class="vp-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch theme"><x-admin.icon name="sun" size="17" /></button><details class="vp-profile-menu"><summary class="vp-profile"><span class="vp-avatar">{{ strtoupper(substr((string) auth()->user()?->name, 0, 2) ?: 'VA') }}</span><span><strong>{{ auth()->user()?->name ?? 'VEEPRO Admin' }}</strong><small>Administrator</small></span><span class="vp-profile-chevron">⌄</span></summary><div class="vp-popover vp-profile-popover"><strong>{{ auth()->user()?->email ?? 'Administrator' }}</strong><a href="{{ route('admin.module', 'general-settings') }}">Account settings</a><a href="{{ route('admin.module', 'appearance') }}">Appearance</a><form method="post" action="{{ route('admin.logout') }}">@csrf<button type="submit">Sign out</button></form></div></details></div></header>
         @yield('content')
     </main>
 </div>
@@ -63,14 +74,18 @@
         toggle.setAttribute('data-theme', dark ? 'dark' : 'light');
     };
     const saved = window.localStorage.getItem(storageKey);
-    apply(saved === 'dark' || (saved === null && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    const configured = document.body.dataset.configuredTheme || 'system';
+    apply(saved ? saved === 'dark' : configured === 'dark' || (configured === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches));
     toggle.addEventListener('click', () => {
         const dark = !shell.classList.contains('dark-mode');
         window.localStorage.setItem(storageKey, dark ? 'dark' : 'light');
         apply(dark);
     });
     const menuToggle = document.querySelector('[data-menu-toggle]');
-    menuToggle?.addEventListener('click', () => shell.classList.toggle('sidebar-open'));
+    menuToggle?.addEventListener('click', () => {
+        if (window.matchMedia('(max-width: 640px)').matches) shell.classList.toggle('sidebar-open');
+        else { const collapsed = !shell.classList.contains('sidebar-collapsed'); shell.classList.toggle('sidebar-collapsed', collapsed); window.localStorage.setItem('veepro-admin-sidebar-collapsed', collapsed ? '1' : '0'); }
+    });
     const sidebarNav = document.querySelector('.vp-sidebar-nav');
     const sidebarScrollKey = 'veepro-admin-sidebar-scroll';
     if (sidebarNav) {
