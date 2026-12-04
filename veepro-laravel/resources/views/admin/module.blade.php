@@ -2,15 +2,18 @@
 @section('content')
 <section class="resource-page">
     @php($hasActions = count($editableFields) || in_array($module, ['user-feedback', 'subscriptions'], true))
-    <div class="toolbar"><div><h2>{{ $title }}</h2><p>Manage {{ strtolower($title) }} securely from the VEEPRO control plane.</p></div><div class="toolbar-actions"><a class="secondary" href="{{ route('admin.module', ['module' => $module]) }}">Refresh</a>@if(count($editableFields))<a class="primary" href="#record-form">{{ $editing ? 'Edit record' : 'Add record' }}</a>@endif</div></div>
+    @php($isEditorOpen = (bool) $editing || request()->boolean('create'))
+    @php($descriptions = ['locations' => 'Control availability, regions and package access.', 'proxy-servers' => 'Monitor endpoint health, capacity and maintenance.', 'packages' => 'Manage plans, pricing and premium access.', 'payments' => 'Review payment activity and financial records.', 'subscriptions' => 'Manage customer plans, renewals and access.', 'email-delivery-logs' => 'Monitor delivery status and retry eligible failures.', 'audit-logs' => 'Read-only security history for administrator actions.', 'system-health' => 'Review application, database and integration health.'])
+    <div class="toolbar module-heading"><div><span class="eyebrow">VEEPRO VPN / Admin</span><h1>{{ $title }}</h1><p>{{ $descriptions[$module] ?? 'Manage '.strtolower($title).' from the VEEPRO control plane.' }}</p></div><div class="toolbar-actions"><a class="secondary" href="{{ route('admin.module', ['module' => $module]) }}">Refresh</a>@if(count($editableFields))<a class="primary" href="{{ route('admin.module', ['module' => $module, 'create' => 1]) }}">{{ $editing ? 'Edit record' : 'Add '.Str::singular($title) }}</a>@endif</div></div>
     <div class="admin-grid admin-summary-grid"><article class="admin-card"><span class="admin-kicker">Total records</span><strong class="metric">{{ $total === null ? '—' : number_format($total) }}</strong><small>Current MySQL records</small></article><article class="admin-card"><span class="admin-kicker">View</span><strong class="metric">{{ $perPage }}</strong><small>Records per page</small></article><article class="admin-card"><span class="admin-kicker">Status</span><strong class="metric">Live</strong><small>Connected admin workspace</small></article></div>
     @if(session('status'))<div class="admin-notice success" role="status"><span>{{ session('status') }}</span></div>@endif
     @if($errors->any())<div class="admin-notice error" role="alert"><span>{{ $errors->first() }}</span></div>@endif
-    @if(count($editableFields))
-    <form id="record-form" class="admin-card module-form admin-record-editor" method="post" action="{{ $editing ? route('admin.module.update', [$module, $editing->id ?? $editing->key]) : route('admin.module.store', $module) }}">
+    @if(count($editableFields) && $isEditorOpen)
+    <div class="vp-drawer-backdrop" data-module-drawer>
+    <form id="record-form" class="vp-drawer module-form admin-record-editor" method="post" action="{{ $editing ? route('admin.module.update', [$module, $editing->id ?? $editing->key]) : route('admin.module.store', $module) }}">
         @csrf
         @if($editing) @method('PUT') @endif
-        <div class="toolbar"><h3>{{ $editing ? 'Edit record' : 'Create record' }}</h3>@if($editing)<a class="secondary" href="{{ route('admin.module', $module) }}">Cancel</a>@endif</div>
+        <div class="vp-drawer-head"><div><span class="eyebrow">{{ $title }}</span><h2>{{ $editing ? 'Edit record' : 'Create record' }}</h2><p>Save changes securely to MySQL.</p></div><a class="vp-drawer-close" href="{{ route('admin.module', $module) }}" aria-label="Close editor">×</a></div>
         <div class="form-grid">
             @foreach($editableFields as $field)
                 @php($fieldValue = old($field, $editing->{$field} ?? ''))
@@ -37,8 +40,9 @@
                 </label>
             @endforeach
         </div>
-        <div class="toolbar-actions"><button class="primary" type="submit">{{ $editing ? 'Save changes' : 'Create record' }}</button></div>
+        <div class="vp-drawer-footer"><a class="secondary" href="{{ route('admin.module', $module) }}">Cancel</a><button class="primary" type="submit">{{ $editing ? 'Save changes' : 'Create record' }}</button></div>
     </form>
+    </div>
     @if($editing && $module === 'packages')
         <div class="admin-card toolbar-actions package-actions">
             <form method="post" action="{{ route('admin.module.package-duplicate', $editing->id) }}" class="inline-form">@csrf<button class="secondary" type="submit">Duplicate package</button></form>
@@ -94,4 +98,7 @@
     </tbody></table></div></div>
     @if($total !== null && $total > $perPage)<div class="toolbar"><small>Showing {{ (($page - 1) * $perPage) + 1 }}–{{ min($page * $perPage, $total) }} of {{ $total }}</small><div class="toolbar-actions">@if($page > 1)<a class="secondary" href="{{ route('admin.module', array_merge(['module' => $module], request()->except('page'), ['page' => $page - 1])) }}">Previous</a>@endif @if($page * $perPage < $total)<a class="secondary" href="{{ route('admin.module', array_merge(['module' => $module], request()->except('page'), ['page' => $page + 1])) }}">Next</a>@endif</div></div>@endif
 </section>
+@if($isEditorOpen && count($editableFields))
+<script>(()=>{const layer=document.querySelector('[data-module-drawer]');if(!layer)return;document.addEventListener('keydown',e=>{if(e.key==='Escape')window.location.href='{{ route('admin.module', $module) }}'});layer.addEventListener('click',e=>{if(e.target===layer)window.location.href='{{ route('admin.module', $module) }}'});layer.querySelector('input,select,textarea')?.focus()})();</script>
+@endif
 @endsection
