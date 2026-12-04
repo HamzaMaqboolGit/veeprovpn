@@ -1,7 +1,7 @@
 {
   "version": "0.1.0",
-  "builtAt": "2026-11-27T21:51:23.796Z",
-  "commit": "unavailable",
+  "builtAt": "2026-12-04T16:22:01.253Z",
+  "commit": "08e9148",
   "source": "apps/extension-client",
   "runtime": "preview"
 }

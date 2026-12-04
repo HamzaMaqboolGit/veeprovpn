@@ -9,7 +9,7 @@
     ]
   },
   "resources/css/landing.css": {
-    "file": "assets/landing-CQ_kZvWa.css",
+    "file": "assets/landing-kRq6TakZ.css",
     "src": "resources/css/landing.css",
     "isEntry": true,
     "name": "landing",
@@ -27,7 +27,7 @@
     ]
   },
   "resources/css/veepro-shell.css": {
-    "file": "assets/veepro-shell-DSFcVwcL.css",
+    "file": "assets/veepro-shell-DxHQqnmd.css",
     "src": "resources/css/veepro-shell.css",
     "isEntry": true,
     "name": "veepro-shell",
@@ -45,7 +45,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-CcXTkij8.js",
+    "file": "assets/app-DP5M_Jn0.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true
