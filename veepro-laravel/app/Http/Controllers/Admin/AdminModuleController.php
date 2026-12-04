@@ -296,7 +296,23 @@ class AdminModuleController
         $byLocation = $safe(fn () => DB::table('UsageRecord as record')->join('ProxySession as session', 'session.id', '=', 'record.sessionId')->join('ProxyServer as server', 'server.id', '=', 'session.serverId')->join('Location as location', 'location.id', '=', 'server.locationId')->whereBetween('record.recordedAt', [$from, $to])->select('location.name')->selectRaw('SUM(record.downloadBytes + record.uploadBytes) as bytes')->groupBy('location.id', 'location.name')->orderByDesc('bytes')->limit(6)->get(), collect());
         $byPackage = $safe(fn () => DB::table('UsageRecord as record')->join('BandwidthUsage as usage', 'usage.id', '=', 'record.usageId')->join('Subscription as subscription', 'subscription.userId', '=', 'usage.userId')->join('Package as package', 'package.id', '=', 'subscription.packageId')->whereBetween('record.recordedAt', [$from, $to])->select('package.name')->selectRaw('SUM(record.downloadBytes + record.uploadBytes) as bytes')->groupBy('package.id', 'package.name')->orderByDesc('bytes')->limit(6)->get(), collect());
         $recent = $safe(fn () => DB::table('ProxySession as session')->leftJoin('User as user', 'user.id', '=', 'session.userId')->leftJoin('ProxyServer as server', 'server.id', '=', 'session.serverId')->orderByDesc('session.startedAt')->limit(6)->get(['session.id', 'session.status', 'session.startedAt', 'user.email', 'server.name']), collect());
-        return view('admin.usage-analytics.index', compact('from', 'to', 'search', 'records', 'chart', 'byLocation', 'byPackage', 'recent', 'active', 'totals'));
+        $grossRevenue = $safe(fn () => DB::table('Payment')->where('status', 'succeeded')->whereBetween('createdAt', [$from, $to])->selectRaw('currency, SUM(amount) as amount, COUNT(*) as count')->groupBy('currency')->get(), collect());
+        $refunds = $safe(fn () => DB::table('Refund')->where('status', 'succeeded')->whereBetween('createdAt', [$from, $to])->selectRaw('currency, SUM(amount) as amount')->groupBy('currency')->get(), collect());
+        $subscriptionCounts = $safe(fn () => DB::table('Subscription')->whereBetween('createdAt', [$from, $to])->selectRaw('DATE(createdAt) as day, COUNT(*) as newSubscriptions')->groupByRaw('DATE(createdAt)')->orderBy('day')->get(), collect());
+        $activeSubscriptions = $safe(fn () => DB::table('Subscription')->whereIn('status', ['ACTIVE', 'TRIALING'])->count(), 0);
+        $connectionCounts = $safe(fn () => DB::table('ProxySession')->whereBetween('startedAt', [$from, $to])->selectRaw("SUM(status = 'CONNECTED') as successful, SUM(status = 'FAILED') as failed, COUNT(*) as total")->first(), (object) ['successful' => 0, 'failed' => 0, 'total' => 0]);
+        $serverHealth = $safe(function () {
+            $total = DB::table('ProxyServer')->count();
+            $maintenance = DB::table('ProxyServer')->where('maintenance', true)->count();
+            $online = DB::table('ServerHealth as health')->where('health.status', 'ONLINE')->whereRaw('health.checkedAt = (SELECT MAX(h2.checkedAt) FROM ServerHealth h2 WHERE h2.serverId = health.serverId)')->count();
+            return compact('total', 'maintenance', 'online');
+        }, ['total' => 0, 'maintenance' => 0, 'online' => 0]);
+        $packageDistribution = $safe(fn () => DB::table('Subscription as subscription')->join('Package as package', 'package.id', '=', 'subscription.packageId')->whereIn('subscription.status', ['ACTIVE', 'TRIALING'])->select('package.name')->selectRaw('COUNT(*) as count')->groupBy('package.id', 'package.name')->orderByDesc('count')->get(), collect());
+        $locationBandwidth = $byLocation;
+        $packages = $safe(fn () => DB::table('Package')->orderBy('displayOrder')->get(['id', 'name']), collect());
+        $locations = $safe(fn () => DB::table('Location')->orderBy('name')->get(['id', 'name']), collect());
+        $servers = $safe(fn () => DB::table('ProxyServer')->orderBy('name')->get(['id', 'name']), collect());
+        return view('admin.usage-analytics.index', compact('from', 'to', 'search', 'records', 'chart', 'byLocation', 'byPackage', 'recent', 'active', 'totals', 'grossRevenue', 'refunds', 'subscriptionCounts', 'activeSubscriptions', 'connectionCounts', 'serverHealth', 'packageDistribution', 'locationBandwidth', 'packages', 'locations', 'servers'));
     }
 
     private function showUsers(Request $request)
