@@ -13,7 +13,7 @@ class ConfigController
         $values = [];
         $updatedAt = null;
         foreach (DB::table('GlobalSetting')->where(function ($query): void {
-            $query->whereIn('key', ['applicationName', 'maintenanceMode', 'maintenanceMessage', 'minimumSupportedVersion', 'appearance', 'supportEmail', 'supportUrl', 'extensionManifestName', 'extensionManifestShortName', 'extensionManifestDescription'])
+            $query->whereIn('key', ['applicationName', 'maintenanceMode', 'maintenanceMessage', 'minimumSupportedVersion', 'appearance', 'supportEmail', 'supportUrl', 'chromeWebStoreUrl', 'extensionManifestName', 'extensionManifestShortName', 'extensionManifestDescription'])
                 ->orWhere('key', 'like', 'Appearance.%');
         })->get() as $row) {
             $decoded = json_decode((string) $row->value, true);
@@ -22,6 +22,8 @@ class ConfigController
         }
         $appearance = is_array($values['appearance'] ?? null) ? $values['appearance'] : [];
         foreach ($values as $key => $value) if (str_starts_with($key, 'Appearance.')) $appearance[substr($key, 10)] = $value;
+        $chromeWebStoreUrl = is_string($values['chromeWebStoreUrl'] ?? null) ? trim($values['chromeWebStoreUrl']) : '';
+        if ($chromeWebStoreUrl !== '' && ! in_array(strtolower((string) parse_url($chromeWebStoreUrl, PHP_URL_SCHEME)), ['http', 'https'], true)) $chromeWebStoreUrl = null;
         return response()->json([
             'applicationName' => is_string($values['applicationName'] ?? null) ? $values['applicationName'] : (is_string($appearance['applicationName'] ?? null) ? $appearance['applicationName'] : 'VEEPRO'),
             'apiEnvironment' => app()->environment(),
@@ -31,6 +33,7 @@ class ConfigController
             'manifest' => ['name' => trim((string) ($values['extensionManifestName'] ?? '')) ?: 'VEEPRO VPN', 'shortName' => trim((string) ($values['extensionManifestShortName'] ?? '')) ?: 'VEEPRO', 'description' => trim((string) ($values['extensionManifestDescription'] ?? '')) ?: 'A simple and intuitive browser proxy with one-click connections, location selection and data usage tracking.'],
             'supportEmail' => is_string($values['supportEmail'] ?? null) ? $values['supportEmail'] : null,
             'supportUrl' => is_string($values['supportUrl'] ?? null) ? $values['supportUrl'] : null,
+            'chromeWebStoreUrl' => $chromeWebStoreUrl ?: null,
             'feedbackEnabled' => ($appearance['feedbackEnabled'] ?? true) !== false && ($appearance['feedbackEnabled'] ?? true) !== 'false',
             'feedbackCycle' => $updatedAt ? (string) $updatedAt : 'default',
             'appearance' => $appearance,

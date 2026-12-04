@@ -35,6 +35,7 @@ class VeeproRuntimeConfigurationTest extends TestCase
         $this->assertStringContainsString("'extensionManifestName'", $source);
         $this->assertStringContainsString("'extensionManifestShortName'", $source);
         $this->assertStringContainsString("'extensionManifestDescription'", $source);
+        $this->assertStringContainsString("'chromeWebStoreUrl'", $source);
         $this->assertStringContainsString("'manifest' =>", $source);
     }
 }
