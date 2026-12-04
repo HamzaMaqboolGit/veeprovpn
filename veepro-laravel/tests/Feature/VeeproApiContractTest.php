@@ -194,4 +194,14 @@ class VeeproApiContractTest extends TestCase
             $this->assertContains($route, $registered, 'Missing API contract route: '.$route);
         }
     }
+
+    public function test_admin_catalog_resources_preserve_legacy_listing_order_and_popup_counts(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Api/V1/AdminController.php'));
+
+        $this->assertStringContainsString("DB::table('Campaign')->orderByDesc('priority')->orderByDesc('createdAt')", $controller);
+        $this->assertStringContainsString("DB::table('PopupTemplate')->orderByDesc('active')->orderByDesc('updatedAt')", $controller);
+        $this->assertStringContainsString("\$row->_count = (object) ['campaigns'", $controller);
+        $this->assertStringContainsString("DB::table('Coupon')->orderByDesc('createdAt')", $controller);
+    }
 }

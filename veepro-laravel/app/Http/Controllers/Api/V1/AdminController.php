@@ -67,6 +67,24 @@ class AdminController
         if ($resource === 'email-delivery-logs') {
             return DB::table('EmailDeliveryLog')->when($request->filled('templateId'), fn ($query) => $query->where('templateId', $request->query('templateId')))->orderByDesc('createdAt')->limit(100)->get();
         }
+        if ($resource === 'campaigns') {
+            return DB::table('Campaign')->orderByDesc('priority')->orderByDesc('createdAt')->limit(500)->get();
+        }
+        if ($resource === 'popup-templates') {
+            $rows = DB::table('PopupTemplate')->orderByDesc('active')->orderByDesc('updatedAt')->limit(500)->get();
+            $campaignCounts = DB::table('Campaign')
+                ->select('popupTemplateId', DB::raw('COUNT(*) as aggregate'))
+                ->whereIn('popupTemplateId', $rows->pluck('id')->all())
+                ->groupBy('popupTemplateId')
+                ->pluck('aggregate', 'popupTemplateId');
+            return $rows->map(function (object $row) use ($campaignCounts): object {
+                $row->_count = (object) ['campaigns' => (int) ($campaignCounts[$row->id] ?? 0)];
+                return $row;
+            });
+        }
+        if ($resource === 'coupons') {
+            return DB::table('Coupon')->orderByDesc('createdAt')->limit(500)->get();
+        }
         $table = self::TABLES[$resource];
         $query = DB::table($table);
         if ($resource === 'admin-users') {
