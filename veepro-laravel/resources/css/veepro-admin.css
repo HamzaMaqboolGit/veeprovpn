@@ -3724,6 +3724,7 @@ body:has(.admin-shell.dark-mode) .admin-account-panel .icon-btn {
 @keyframes veepro-login-card-in { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes veepro-login-orbit { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .admin-login::before, .admin-login-card { animation: none; } .admin-login-card input, .admin-login-card .primary { transition: none; } }
+.admin-login { width: 100%; min-height: 100vh; margin: 0; box-sizing: border-box; display: grid; place-items: center; }
 .admin-side .admin-nav { display: flex; width: 100%; margin: 0; border: 0; text-decoration: none; }
 .admin-side .admin-nav:hover,
 .admin-side .admin-nav.active { text-decoration: none; }

@@ -19,8 +19,9 @@ class VeeproAdminCreate extends Command
         $name = trim((string) ($this->option('name') ?: $this->ask('Administrator name', 'Administrator')));
         $password = $this->secret('Administrator password (12+ characters)');
         if (! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen((string) $password) < 12) { $this->error('Provide a valid email and a password of at least 12 characters.'); return self::INVALID; }
-        $roleId = (string) (DB::table('Role')->where('name', 'SUPER_ADMIN')->value('id') ?: Str::random(25));
-        DB::table('Role')->upsert([['id' => $roleId, 'name' => 'SUPER_ADMIN']], ['name'], []);
+        $existingRole = DB::table('Role')->where('name', 'SUPER_ADMIN')->first(['id']);
+        $roleId = (string) ($existingRole?->id ?: Str::random(25));
+        if (! $existingRole) DB::table('Role')->insert(['id' => $roleId, 'name' => 'SUPER_ADMIN']);
         $user = User::query()->where('email', $email)->first();
         if ($user) $user->forceFill(['name' => $name, 'passwordHash' => Hash::make($password), 'emailVerifiedAt' => now(), 'updatedAt' => now()])->save();
         else $user = User::query()->create(['id' => Str::random(25), 'email' => $email, 'name' => $name, 'passwordHash' => Hash::make($password), 'emailVerifiedAt' => now(), 'createdAt' => now(), 'updatedAt' => now()]);
