@@ -59,7 +59,7 @@ class AdminModuleController
     private const EDITABLE = [
         'users' => ['email', 'name', 'phone', 'password'],
         'admin-users' => ['email', 'name', 'phone', 'password', 'roleName'],
-        'locations' => ['name', 'city', 'code', 'countryId', 'regionId', 'enabled', 'displayOrder'],
+        'locations' => ['name', 'city', 'code', 'countryId', 'regionId', 'enabled', 'displayOrder', 'packageIds', 'serverIds'],
         'countries' => ['code', 'name', 'flag', 'enabled'],
         'regions' => ['name', 'countryId'],
         'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
@@ -114,7 +114,13 @@ class AdminModuleController
             }
             $total = $query->count();
             $rows = $query->offset(($page - 1) * $perPage)->limit($perPage)->get();
-            if ($request->filled('edit')) $editing = $this->recordQuery($definition['table'], (string) $request->query('edit'), $module === 'admin-users')->first();
+            if ($request->filled('edit')) {
+                $editing = $this->recordQuery($definition['table'], (string) $request->query('edit'), $module === 'admin-users')->first();
+                if ($module === 'locations' && $editing) {
+                    $editing->packageIds = DB::table('PackageLocation')->where('locationId', $editing->id)->pluck('packageId')->implode(', ');
+                    $editing->serverIds = DB::table('ProxyServer')->where('locationId', $editing->id)->pluck('id')->implode(', ');
+                }
+            }
             if ($module === 'roles-permissions') {
                 $permissions = DB::table('Permission')->orderBy('name')->get(['id', 'name']);
                 $roleId = (string) $request->query('permissions', '');
@@ -386,7 +392,9 @@ class AdminModuleController
             $payload['status'] ??= 'OPEN';
         }
         $this->setTimestamps($payload, true, $definition['table']);
+        if ($module === 'locations') $this->locationRelationIds($request);
         DB::table($definition['table'])->insert($payload);
+        if ($module === 'locations') $this->syncLocationRelations($id, $request);
         $this->audit('CREATE', $definition['table'], $id, $module, ['fields' => array_values(array_diff(array_keys($payload), ['passwordHash', 'passwordEncrypted', 'value']))]);
 
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record created.');
@@ -425,7 +433,9 @@ class AdminModuleController
             return redirect()->route('admin.module', $module)->with('status', $definition['title'].' updated.');
         }
         $this->setTimestamps($payload, false, $definition['table']);
+        if ($module === 'locations') $this->locationRelationIds($request);
         $record->update($payload);
+        if ($module === 'locations') $this->syncLocationRelations($id, $request);
         $this->audit('UPDATE', $definition['table'], $id, $module, ['fields' => array_values(array_diff(array_keys($payload), ['passwordHash', 'passwordEncrypted']))]);
 
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record updated.');
@@ -567,6 +577,31 @@ class AdminModuleController
             if ((string) $data['password'] !== '') $payload['passwordEncrypted'] = $this->encryptCredential((string) $data['password']);
         }
         return $payload;
+    }
+
+    private function syncLocationRelations(string $locationId, Request $request): void
+    {
+        if (! $request->hasAny(['packageIds', 'serverIds'])) return;
+        [$packageIds, $serverIds] = $this->locationRelationIds($request);
+        DB::transaction(function () use ($locationId, $packageIds, $serverIds): void {
+            DB::table('PackageLocation')->where('locationId', $locationId)->delete();
+            if ($packageIds !== []) DB::table('PackageLocation')->insert(array_map(fn (string $packageId): array => ['packageId' => $packageId, 'locationId' => $locationId], $packageIds));
+            DB::table('ProxyServer')->where('locationId', $locationId)->update(['locationId' => null]);
+            if ($serverIds !== []) DB::table('ProxyServer')->whereIn('id', $serverIds)->update(['locationId' => $locationId]);
+        });
+    }
+
+    private function locationRelationIds(Request $request): array
+    {
+        $parse = static function (mixed $value): array {
+            if (is_array($value)) return array_values(array_unique(array_filter(array_map('strval', $value))));
+            return array_values(array_unique(array_filter(preg_split('/[\\s,]+/', trim((string) $value)) ?: [])));
+        };
+        $packageIds = $parse($request->input('packageIds', ''));
+        $serverIds = $parse($request->input('serverIds', ''));
+        abort_unless(DB::table('Package')->whereIn('id', $packageIds)->count() === count($packageIds), 422, 'One or more package IDs are invalid.');
+        abort_unless(DB::table('ProxyServer')->whereIn('id', $serverIds)->count() === count($serverIds), 422, 'One or more proxy server IDs are invalid.');
+        return [$packageIds, $serverIds];
     }
 
     private function setTimestamps(array &$payload, bool $creating, string $table): void

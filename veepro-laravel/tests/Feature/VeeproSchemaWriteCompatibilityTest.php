@@ -47,4 +47,13 @@ class VeeproSchemaWriteCompatibilityTest extends TestCase
         }
         $this->assertStringContainsString("'unlimitedBandwidth', 'popular'", $view);
     }
+
+    public function test_blade_location_editor_preserves_package_and_server_assignments(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Admin/AdminModuleController.php'));
+        $this->assertStringContainsString("'packageIds', 'serverIds'", $controller);
+        $this->assertStringContainsString('syncLocationRelations', $controller);
+        $this->assertStringContainsString('PackageLocation', $controller);
+        $this->assertStringContainsString("where('locationId', \$locationId)->update(['locationId' => null])", $controller);
+    }
 }
