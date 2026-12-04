@@ -12,7 +12,7 @@
         <div class="vp-brand"><span class="vp-brand-mark">V</span><div><b>VEEPRO <em>VPN</em></b><small>Admin Console</small></div></div>
         @php($currentModule = request()->route('module'))
         @php($navGroups = [
-            'WORKSPACE' => ['Users', 'Locations', 'Proxy Servers', 'Packages', 'Feature Manager', 'Payments', 'Subscriptions', 'Usage & Analytics', 'Notifications', 'Support Tickets'],
+            'WORKSPACE' => ['Users', 'Locations', 'Proxy Servers', 'Packages', 'Feature Manager', 'Payments', 'Subscriptions', 'Analytics', 'Notifications', 'Support Tickets'],
             'CONFIGURATION' => ['Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings', 'Offers & Campaigns', 'Popup Templates', 'Coupon Codes'],
             'SYSTEM' => ['Database & Infrastructure', 'Backups & Restore', 'System Health', 'Admin Users', 'Roles & Permissions', 'Audit Logs', 'Countries', 'Regions', 'Guest Accounts', 'Devices', 'Invoices', 'Refunds', 'Connection Sessions', 'Server Health', 'Usage Records', 'Campaign Events', 'Coupon Redemptions', 'Email Delivery Logs', 'Login Attempts', 'Stripe Webhook Events', 'User Feedback'],
         ])
@@ -26,8 +26,8 @@
                 <div>
                     <div class="vp-nav-label">{{ $label }}</div>
                     @foreach($items as $item)
-                        @php($moduleSlug = $item === 'Connection Sessions' ? 'proxy-sessions' : \Illuminate\Support\Str::slug($item))
-                        @php($navIcon = match($item) { 'Users', 'Guest Accounts', 'Devices' => 'users', 'Locations', 'Countries', 'Regions' => 'globe', 'Proxy Servers', 'Server Health', 'Connection Sessions' => 'server', 'Packages', 'Feature Manager' => 'layers', 'Payments', 'Invoices', 'Refunds', 'Coupon Codes', 'Coupon Redemptions' => 'billing', 'Subscriptions' => 'calendar', 'Usage & Analytics', 'Usage Records', 'Bandwidth Usage' => 'chart', 'Notifications' => 'bell', 'Support Tickets' => 'headset', 'Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings' => 'settings', default => 'logs' })
+                        @php($moduleSlug = $item === 'Connection Sessions' ? 'proxy-sessions' : ($item === 'Analytics' ? 'usage-analytics' : \Illuminate\Support\Str::slug($item)))
+                        @php($navIcon = match($item) { 'Users', 'Guest Accounts', 'Devices' => 'users', 'Locations', 'Countries', 'Regions' => 'globe', 'Proxy Servers', 'Server Health', 'Connection Sessions' => 'server', 'Packages', 'Feature Manager' => 'layers', 'Payments', 'Invoices', 'Refunds', 'Coupon Codes', 'Coupon Redemptions' => 'billing', 'Subscriptions' => 'calendar', 'Analytics', 'Usage Records', 'Bandwidth Usage' => 'chart', 'Notifications' => 'bell', 'Support Tickets' => 'headset', 'Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings' => 'settings', default => 'logs' })
                         @php($isActive = $currentModule === $moduleSlug)
                         <a class="vp-nav-link {{ $isActive ? 'active' : '' }}" href="{{ route('admin.module', ['module' => $moduleSlug]) }}" @if($isActive) aria-current="page" @endif><x-admin.icon name="{{ $navIcon }}" /><span>{{ $item }}</span></a>
                     @endforeach
