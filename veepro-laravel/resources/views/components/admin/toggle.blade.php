@@ -1,0 +1,2 @@
+@props(['name', 'checked' => false, 'value' => '1', 'label' => null, 'disabled' => false, 'withHidden' => true])
+<label class="vp-toggle {{ $disabled ? 'is-disabled' : '' }}">@if($name && $withHidden)<input type="hidden" name="{{ $name }}" value="0">@endif<input type="checkbox" @if($name) name="{{ $name }}" @endif value="{{ $value }}" @checked($checked) @disabled($disabled)><span class="vp-toggle-track"><span class="vp-toggle-thumb"></span></span>@if($label)<span class="vp-toggle-label">{{ $label }}</span>@endif</label>

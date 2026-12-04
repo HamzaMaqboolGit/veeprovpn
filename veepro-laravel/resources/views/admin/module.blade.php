@@ -29,7 +29,7 @@
                     @elseif(in_array($field, ['description', 'body', 'htmlContent', 'textContent', 'value', 'tokens', 'packageIds', 'serverIds', 'billingCycles'], true))
                         <textarea name="{{ $field }}" rows="3" {{ !$editing && in_array($field, ['value'], true) ? 'required' : '' }}>{{ $isSecret ? '' : $fieldValue }}</textarea>
                     @elseif(in_array($field, ['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'unlimitedBandwidth', 'popular', 'published', 'bannerEnabled', 'autoPopupEnabled'], true))
-                        <input type="hidden" name="{{ $field }}" value="0"><input type="checkbox" name="{{ $field }}" value="1" @checked(filter_var($fieldValue, FILTER_VALIDATE_BOOLEAN))>
+                        <x-admin.toggle name="{{ $field }}" :checked="filter_var($fieldValue, FILTER_VALIDATE_BOOLEAN)" />
                     @elseif(in_array($field, ['startsAt', 'endsAt', 'expiresAt', 'scheduledAt'], true))
                         <input type="datetime-local" name="{{ $field }}" value="{{ $fieldValue ? str_replace(' ', 'T', substr((string) $fieldValue, 0, 16)) : '' }}">
                     @elseif(in_array($field, ['lightBackgroundColor', 'darkBackgroundColor', 'lightTextColor', 'darkTextColor'], true) && preg_match('/^#[0-9a-f]{6}$/i', (string) $fieldValue))
@@ -54,7 +54,7 @@
         <form class="admin-card module-form" method="post" action="{{ route('admin.module.permissions', request()->query('permissions')) }}">
             @csrf
             <div class="toolbar"><h3>Assign permissions</h3><a class="secondary" href="{{ route('admin.module', $module) }}">Close</a></div>
-            <div class="form-grid">@foreach($permissions as $permission)<label><span>{{ $permission->name }}</span><input type="checkbox" name="permissionIds[]" value="{{ $permission->id }}" @checked(in_array($permission->id, $assignedPermissionIds, true))></label>@endforeach</div>
+            <div class="form-grid">@foreach($permissions as $permission)<label class="permission-toggle"><span>{{ $permission->name }}</span><x-admin.toggle name="permissionIds[]" value="{{ $permission->id }}" :with-hidden="false" :checked="in_array($permission->id, $assignedPermissionIds, true)" /></label>@endforeach</div>
             <div class="toolbar-actions"><button class="primary" type="submit">Save permissions</button></div>
         </form>
     @endif
@@ -64,7 +64,7 @@
             @csrf
             <div class="toolbar"><h3>Add ticket reply</h3><a class="secondary" href="{{ route('admin.module', $module) }}">Close</a></div>
             <label><span>Message</span><textarea name="body" rows="5" required>{{ old('body') }}</textarea></label>
-            <label><span>Internal note</span><input type="hidden" name="internal" value="0"><input type="checkbox" name="internal" value="1"></label>
+            <label><span>Internal note</span><x-admin.toggle name="internal" label="Keep this reply private" /></label>
             <div class="toolbar-actions"><button class="primary" type="submit">Add reply</button></div>
         </form>
     @endif
