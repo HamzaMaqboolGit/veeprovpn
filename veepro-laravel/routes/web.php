@@ -1,31 +1,16 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminModuleController;
+use App\Http\Controllers\LandingPageController;
 use App\Http\Middleware\VeeproDatabaseAvailable;
 
-Route::get('/', function () {
-    $storeUrl = null;
-    $packages = collect();
-    try {
-        $storeUrl = DB::table('GlobalSetting')->where('key', 'chromeWebStoreUrl')->value('value');
-        $decoded = json_decode((string) $storeUrl, true);
-        $storeUrl = is_string($decoded) ? $decoded : $storeUrl;
-        $packages = DB::table('Package')
-            ->where('active', true)
-            ->orderBy('displayOrder')
-            ->get(['id', 'name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'popular']);
-    } catch (Throwable) {
-        // Keep the landing page available while the database is unavailable.
-    }
-    return view('welcome', ['storeUrl' => $storeUrl, 'packages' => $packages]);
-})->withoutMiddleware([
+Route::get('/', LandingPageController::class)->withoutMiddleware([
     StartSession::class,
     ShareErrorsFromSession::class,
     VerifyCsrfToken::class,
