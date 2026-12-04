@@ -36,6 +36,7 @@ Route::post('/admin/login', [AdminAuthController::class, 'login'])->middleware([
 Route::middleware([VeeproDatabaseAvailable::class, 'auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', AdminDashboardController::class)->name('dashboard');
     Route::get('/module/users', [AdminModuleController::class, 'users'])->name('module.users');
+    Route::get('/module/usage-analytics/export', [AdminModuleController::class, 'usageExport'])->name('module.usage-export');
     Route::get('/module/{module}', [AdminModuleController::class, 'show'])->name('module');
     Route::post('/module/integrations/stripe-test', [AdminModuleController::class, 'testStripe'])->name('module.stripe-test');
     Route::post('/module/backups-restore/create', [AdminModuleController::class, 'createBackup'])->name('module.backup-create');

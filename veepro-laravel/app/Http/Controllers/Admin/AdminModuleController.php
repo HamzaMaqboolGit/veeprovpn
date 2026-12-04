@@ -82,6 +82,9 @@ class AdminModuleController
     public function show(Request $request, string $module)
     {
         abort_unless(isset(self::MODULES[$module]), 404);
+        if ($module === 'usage-analytics') {
+            return $this->usageAnalytics($request);
+        }
         if ($module === 'users') {
             return $this->showUsers($request);
         }
@@ -181,6 +184,41 @@ class AdminModuleController
     public function users(Request $request)
     {
         return $this->showUsers($request);
+    }
+
+    public function usageExport(Request $request)
+    {
+        $from = $request->date('from')?->startOfDay() ?? now()->subDays(30)->startOfDay();
+        $to = $request->date('to')?->endOfDay() ?? now()->endOfDay();
+        $rows = DB::table('UsageRecord as record')->join('BandwidthUsage as usage', 'usage.id', '=', 'record.usageId')
+            ->whereBetween('record.recordedAt', [$from, $to])->orderByDesc('record.recordedAt')
+            ->get(['record.id', 'record.usageId', 'record.sessionId', 'record.downloadBytes', 'record.uploadBytes', 'record.recordedAt']);
+        return response()->streamDownload(function () use ($rows): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['id', 'usage_id', 'session_id', 'download_bytes', 'upload_bytes', 'recorded_at']);
+            foreach ($rows as $row) fputcsv($out, [(string) $row->id, (string) $row->usageId, (string) ($row->sessionId ?? ''), (string) $row->downloadBytes, (string) $row->uploadBytes, (string) $row->recordedAt]);
+            fclose($out);
+        }, 'veepro-usage-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    private function usageAnalytics(Request $request)
+    {
+        $from = $request->date('from')?->startOfDay() ?? now()->subDays(30)->startOfDay();
+        $to = $request->date('to')?->endOfDay() ?? now()->endOfDay();
+        $search = trim((string) $request->query('search', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = 25;
+        $safe = static function (callable $query, mixed $fallback = null): mixed { try { return $query(); } catch (\Throwable) { return $fallback; } };
+        $totals = $safe(fn () => DB::table('UsageRecord')->whereBetween('recordedAt', [$from, $to])->selectRaw('COALESCE(SUM(downloadBytes),0) download, COALESCE(SUM(uploadBytes),0) upload, COUNT(*) records')->first(), (object) ['download' => 0, 'upload' => 0, 'records' => 0]);
+        $active = $safe(fn () => DB::table('ProxySession')->where('status', 'CONNECTED')->count(), 0);
+        $recordsQuery = DB::table('UsageRecord as record')->leftJoin('BandwidthUsage as usage', 'usage.id', '=', 'record.usageId')->whereBetween('record.recordedAt', [$from, $to]);
+        if ($search !== '') $recordsQuery->where(function ($query) use ($search): void { $query->where('record.id', 'like', '%'.$search.'%')->orWhere('record.sessionId', 'like', '%'.$search.'%')->orWhere('record.usageId', 'like', '%'.$search.'%'); });
+        $records = $safe(fn () => $recordsQuery->orderByDesc('record.recordedAt')->paginate($perPage, ['record.id', 'record.usageId', 'record.sessionId', 'record.downloadBytes', 'record.uploadBytes', 'record.recordedAt'], 'page', $page), collect());
+        $chart = $safe(fn () => DB::table('UsageRecord')->whereBetween('recordedAt', [$from, $to])->selectRaw('DATE(recordedAt) as day, SUM(downloadBytes) as download, SUM(uploadBytes) as upload')->groupByRaw('DATE(recordedAt)')->orderBy('day')->get(), collect());
+        $byLocation = $safe(fn () => DB::table('UsageRecord as record')->join('ProxySession as session', 'session.id', '=', 'record.sessionId')->join('ProxyServer as server', 'server.id', '=', 'session.serverId')->join('Location as location', 'location.id', '=', 'server.locationId')->whereBetween('record.recordedAt', [$from, $to])->select('location.name')->selectRaw('SUM(record.downloadBytes + record.uploadBytes) as bytes')->groupBy('location.id', 'location.name')->orderByDesc('bytes')->limit(6)->get(), collect());
+        $byPackage = $safe(fn () => DB::table('UsageRecord as record')->join('BandwidthUsage as usage', 'usage.id', '=', 'record.usageId')->join('Subscription as subscription', 'subscription.userId', '=', 'usage.userId')->join('Package as package', 'package.id', '=', 'subscription.packageId')->whereBetween('record.recordedAt', [$from, $to])->select('package.name')->selectRaw('SUM(record.downloadBytes + record.uploadBytes) as bytes')->groupBy('package.id', 'package.name')->orderByDesc('bytes')->limit(6)->get(), collect());
+        $recent = $safe(fn () => DB::table('ProxySession as session')->leftJoin('User as user', 'user.id', '=', 'session.userId')->leftJoin('ProxyServer as server', 'server.id', '=', 'session.serverId')->orderByDesc('session.startedAt')->limit(6)->get(['session.id', 'session.status', 'session.startedAt', 'user.email', 'server.name']), collect());
+        return view('admin.usage-analytics.index', compact('from', 'to', 'search', 'records', 'chart', 'byLocation', 'byPackage', 'recent', 'active', 'totals'));
     }
 
     private function showUsers(Request $request)
