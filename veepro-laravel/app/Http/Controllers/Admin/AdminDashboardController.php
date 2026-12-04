@@ -40,6 +40,22 @@ class AdminDashboardController
         $premiumUsers = $read(fn () => DB::table('Subscription')->whereIn('status', ['ACTIVE', 'TRIALING'])->distinct('userId')->count('userId'));
         $payments = $read(fn () => DB::table('Payment')->where('status', 'succeeded')->whereBetween('createdAt', [$start, $end])->sum('amount'));
         $bandwidth = $read(fn () => DB::table('BandwidthUsage')->whereBetween('periodStart', [$start, $end])->selectRaw('COALESCE(SUM(downloadBytes),0) as download, COALESCE(SUM(uploadBytes),0) as upload')->first());
+        $dailyRevenue = $read(fn () => DB::table('Payment')->where('status', 'succeeded')->whereBetween('createdAt', [$start, $end])->selectRaw('DATE(createdAt) as day, SUM(amount) as amount')->groupByRaw('DATE(createdAt)')->orderBy('day')->get(), collect());
+        $dailyUsers = $read(fn () => DB::table('User')->whereBetween('createdAt', [$start, $end])->selectRaw('DATE(createdAt) as day, COUNT(*) as count')->groupByRaw('DATE(createdAt)')->orderBy('day')->get(), collect());
+        $dailyBandwidth = $read(fn () => DB::table('BandwidthUsage')->whereBetween('periodStart', [$start, $end])->selectRaw('DATE(periodStart) as day, SUM(downloadBytes) as download, SUM(uploadBytes) as upload')->groupByRaw('DATE(periodStart)')->orderBy('day')->get(), collect());
+        $network = $read(function () {
+            $total = DB::table('ProxyServer')->count();
+            $maintenance = DB::table('ProxyServer')->where('maintenance', true)->count();
+            $online = DB::table('ServerHealth as health')->join('ProxyServer as server', 'server.id', '=', 'health.serverId')->where('health.status', 'ONLINE')->whereRaw('health.checkedAt = (SELECT MAX(h2.checkedAt) FROM ServerHealth h2 WHERE h2.serverId = health.serverId)')->count();
+            $capacity = DB::table('ProxyServer')->where('enabled', true)->where('maintenance', false)->sum('capacity');
+            $latency = DB::table('ServerHealth')->whereNotNull('latencyMs')->avg('latencyMs');
+            return compact('total', 'maintenance', 'online', 'capacity', 'latency');
+        }, ['total' => 0, 'maintenance' => 0, 'online' => 0, 'capacity' => 0, 'latency' => null]);
+        $distribution = ['registered' => $read(fn () => DB::table('User')->count(), 0), 'guests' => $guestUsers];
+        $topLocations = $read(fn () => DB::table('ProxySession as session')->join('ProxyServer as server', 'server.id', '=', 'session.serverId')->join('Location as location', 'location.id', '=', 'server.locationId')->whereBetween('session.startedAt', [$start, $end])->select('location.name')->selectRaw('COUNT(*) as connections')->groupBy('location.id', 'location.name')->orderByDesc('connections')->limit(6)->get(), collect());
+        $transactions = $read(fn () => DB::table('Payment as payment')->leftJoin('User as user', 'user.id', '=', 'payment.userId')->select('payment.id', 'payment.amount', 'payment.currency', 'payment.status', 'payment.createdAt', 'user.name', 'user.email')->orderByDesc('payment.createdAt')->limit(6)->get(), collect());
+        $recentUsers = $read(fn () => DB::table('User')->select('id', 'name', 'email', 'createdAt')->orderByDesc('createdAt')->limit(6)->get(), collect());
+        $activity = $read(fn () => DB::table('AuditLog as log')->leftJoin('User as user', 'user.id', '=', 'log.userId')->select('log.action', 'log.entity', 'log.createdAt', 'user.email')->orderByDesc('log.createdAt')->limit(8)->get(), collect());
 
         return view('admin.dashboard', [
             'stats' => [
@@ -58,7 +74,11 @@ class AdminDashboardController
                 'range' => $range,
                 'from' => $start->toDateString(),
                 'to' => $end->toDateString(),
+                'network' => $network,
+                'distribution' => $distribution,
             ],
+            'dailyRevenue' => $dailyRevenue, 'dailyUsers' => $dailyUsers, 'dailyBandwidth' => $dailyBandwidth,
+            'topLocations' => $topLocations, 'transactions' => $transactions, 'recentUsers' => $recentUsers, 'activity' => $activity,
         ]);
     }
 }

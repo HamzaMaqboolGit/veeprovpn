@@ -57,6 +57,13 @@ function initAdmin() {
         buttons.forEach((button) => button.addEventListener('click', () => activate(button.dataset.settingsTab)));
         activate(buttons.find((button) => button.classList.contains('is-active'))?.dataset.settingsTab || buttons[0]?.dataset.settingsTab);
     });
+    document.querySelectorAll('[data-analytics-tabs]').forEach((root) => {
+        const buttons = [...root.querySelectorAll('[data-analytics-tab]')];
+        const panels = [...document.querySelectorAll('[data-analytics-panel]')];
+        const activate = (key) => { buttons.forEach((button) => button.classList.toggle('is-active', button.dataset.analyticsTab === key)); panels.forEach((panel) => { panel.hidden = panel.dataset.analyticsPanel !== key; }); };
+        buttons.forEach((button) => button.addEventListener('click', () => activate(button.dataset.analyticsTab)));
+        activate(buttons[0]?.dataset.analyticsTab);
+    });
 }
 
 if (!prefersReducedMotion) document.documentElement.classList.add('vp-motion');
