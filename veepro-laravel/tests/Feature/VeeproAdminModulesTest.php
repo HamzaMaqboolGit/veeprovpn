@@ -51,4 +51,17 @@ class VeeproAdminModulesTest extends TestCase
         $layout = file_get_contents(base_path('resources/views/layouts/admin.blade.php'));
         $this->assertStringContainsString("\$item === 'Connection Sessions' ? 'proxy-sessions'", $layout);
     }
+
+    public function test_campaign_and_coupon_editors_expose_legacy_configuration_fields(): void
+    {
+        $reflection = new \ReflectionClass(AdminModuleController::class);
+        $editable = $reflection->getReflectionConstant('EDITABLE')?->getValue();
+
+        foreach (['lightBackgroundColor', 'darkBackgroundColor', 'popupTemplateId', 'bannerEnabled', 'autoPopupEnabled', 'bannerClickAction', 'bannerExternalUrl'] as $field) {
+            $this->assertContains($field, $editable['offers-campaigns']);
+        }
+        foreach (['packageIds', 'billingCycles'] as $field) {
+            $this->assertContains($field, $editable['coupon-codes']);
+        }
+    }
 }
