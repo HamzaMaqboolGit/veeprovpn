@@ -82,6 +82,9 @@ class AdminModuleController
     public function show(Request $request, string $module)
     {
         abort_unless(isset(self::MODULES[$module]), 404);
+        if ($module === 'users') {
+            return $this->showUsers($request);
+        }
         $definition = self::MODULES[$module];
         $search = trim((string) $request->query('search', ''));
         $page = max(1, (int) $request->query('page', 1));
@@ -173,6 +176,55 @@ class AdminModuleController
             'table' => $definition['table'],
             'editableFields' => self::EDITABLE[$module] ?? [],
         ]);
+    }
+
+    public function users(Request $request)
+    {
+        return $this->showUsers($request);
+    }
+
+    private function showUsers(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+        $status = strtoupper(trim((string) $request->query('status', '')));
+        $verification = (string) $request->query('verification', '');
+        $packageId = trim((string) $request->query('package', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = 20;
+        $rows = collect();
+        $editing = null;
+        $stats = ['total' => null, 'verified' => null, 'active' => null, 'premium' => null];
+        $packages = collect();
+
+        try {
+            $query = DB::table('User as user')->select(['user.id', 'user.name', 'user.email', 'user.emailVerifiedAt', 'user.createdAt'])
+                ->selectSub(DB::table('Subscription as subscription')->select('status')->whereColumn('subscription.userId', 'user.id')->orderByDesc('subscription.createdAt')->limit(1), 'subscriptionStatus')
+                ->selectSub(DB::table('Subscription as subscription')->join('Package as package', 'package.id', '=', 'subscription.packageId')->select('package.name')->whereColumn('subscription.userId', 'user.id')->orderByDesc('subscription.createdAt')->limit(1), 'packageName')
+                ->selectSub(DB::table('Subscription as subscription')->select('packageId')->whereColumn('subscription.userId', 'user.id')->orderByDesc('subscription.createdAt')->limit(1), 'packageId');
+            if ($search !== '') {
+                $query->where(function ($builder) use ($search): void {
+                    $builder->where('user.name', 'like', '%'.$search.'%')->orWhere('user.email', 'like', '%'.$search.'%');
+                });
+            }
+            if ($status !== '') $query->whereExists(fn ($builder) => $builder->select(DB::raw(1))->from('Subscription as subscription')->whereColumn('subscription.userId', 'user.id')->where('subscription.status', $status));
+            if ($verification === 'verified') $query->whereNotNull('user.emailVerifiedAt');
+            if ($verification === 'unverified') $query->whereNull('user.emailVerifiedAt');
+            if ($packageId !== '') $query->whereExists(fn ($builder) => $builder->select(DB::raw(1))->from('Subscription as subscription')->whereColumn('subscription.userId', 'user.id')->where('subscription.packageId', $packageId));
+            $total = (clone $query)->count('user.id');
+            $rows = $query->orderByDesc('user.createdAt')->offset(($page - 1) * $perPage)->limit($perPage)->get();
+            $stats = [
+                'total' => DB::table('User')->count(),
+                'verified' => DB::table('User')->whereNotNull('emailVerifiedAt')->count(),
+                'active' => DB::table('Subscription')->whereIn('status', ['ACTIVE', 'TRIALING'])->distinct('userId')->count('userId'),
+                'premium' => DB::table('Subscription')->whereIn('status', ['ACTIVE', 'TRIALING'])->whereNotNull('packageId')->distinct('userId')->count('userId'),
+            ];
+            $packages = DB::table('Package')->orderBy('displayOrder')->orderBy('name')->get(['id', 'name']);
+            if ($request->filled('edit')) $editing = DB::table('User')->where('id', (string) $request->query('edit'))->first(['id', 'name', 'email', 'phone']);
+        } catch (\Throwable) {
+            $total = 0;
+        }
+
+        return view('admin.users.index', compact('rows', 'total', 'page', 'perPage', 'search', 'status', 'verification', 'packageId', 'packages', 'editing', 'stats'));
     }
 
     public function testStripe(Request $request)

@@ -4,46 +4,46 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title ?? 'VEEPRO Admin' }}</title>
-    @vite(['resources/css/veepro-admin.css'])
+    @vite(['resources/css/veepro-shell.css', 'resources/css/veepro-admin.css', 'resources/css/veepro-users.css'])
 </head>
 <body class="admin-body">
 <div class="admin-shell">
-    <aside class="admin-side">
-        <div class="admin-brand"><span class="shield">V</span><div><b>VEEPRO <em>VPN</em></b><small>Admin Console</small></div></div>
+    <aside class="vp-sidebar">
+        <div class="vp-brand"><span class="vp-brand-mark">V</span><div><b>VEEPRO <em>VPN</em></b><small>Admin Console</small></div></div>
         @php($currentModule = request()->route('module'))
         @php($navGroups = [
             'WORKSPACE' => ['Users', 'Locations', 'Proxy Servers', 'Packages', 'Feature Manager', 'Payments', 'Subscriptions', 'Usage & Analytics', 'Notifications', 'Support Tickets'],
             'CONFIGURATION' => ['Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings', 'Offers & Campaigns', 'Popup Templates', 'Coupon Codes'],
             'SYSTEM' => ['Database & Infrastructure', 'Backups & Restore', 'System Health', 'Admin Users', 'Roles & Permissions', 'Audit Logs', 'Countries', 'Regions', 'Guest Accounts', 'Devices', 'Invoices', 'Refunds', 'Connection Sessions', 'Server Health', 'Usage Records', 'Campaign Events', 'Coupon Redemptions', 'Email Delivery Logs', 'Login Attempts', 'Stripe Webhook Events', 'User Feedback'],
         ])
-        <nav class="admin-side-menu" aria-label="Admin navigation">
+        <nav class="vp-sidebar-nav" aria-label="Admin navigation">
             <div>
                 @php($isDashboard = request()->routeIs('admin.dashboard'))
-                <div class="admin-label">HOME</div>
-                <a class="admin-nav {{ $isDashboard ? 'active' : '' }}" href="{{ route('admin.dashboard') }}" @if($isDashboard) aria-current="page" @endif><span class="nav-icon">⌂</span><span>Overview</span></a>
+                <div class="vp-nav-label">OVERVIEW</div>
+                <a class="vp-nav-link {{ $isDashboard ? 'active' : '' }}" href="{{ route('admin.dashboard') }}" @if($isDashboard) aria-current="page" @endif><x-admin.icon name="home" /><span>Overview</span></a>
             </div>
             @foreach($navGroups as $label => $items)
                 <div>
-                    <div class="admin-label">{{ $label }}</div>
+                    <div class="vp-nav-label">{{ $label }}</div>
                     @foreach($items as $item)
                         @php($moduleSlug = $item === 'Connection Sessions' ? 'proxy-sessions' : \Illuminate\Support\Str::slug($item))
                         @php($isActive = $currentModule === $moduleSlug)
-                        <a class="admin-nav {{ $isActive ? 'active' : '' }}" href="{{ route('admin.module', ['module' => $moduleSlug]) }}" @if($isActive) aria-current="page" @endif><span class="nav-icon">{{ match($label) { 'WORKSPACE' => '◈', 'CONFIGURATION' => '⚙', default => '≡' } }}</span><span>{{ $item }}</span></a>
+                        <a class="vp-nav-link {{ $isActive ? 'active' : '' }}" href="{{ route('admin.module', ['module' => $moduleSlug]) }}" @if($isActive) aria-current="page" @endif><x-admin.icon name="{{ match($label) { 'WORKSPACE' => 'users', 'CONFIGURATION' => 'settings', default => 'logs' } }}" /><span>{{ $item }}</span></a>
                     @endforeach
                 </div>
             @endforeach
         </nav>
-        <div class="admin-side-footer"><div class="admin-side-status"><span></span><div><strong>VEEPRO SaaS</strong><small>Production workspace</small></div></div><form method="post" action="{{ route('admin.logout') }}" class="admin-logout">@csrf<button type="submit">Sign out</button></form></div>
+        <div class="vp-sidebar-footer"><div class="vp-workspace"><span class="vp-status-dot"></span><div><strong>VEEPRO SaaS</strong><small>Production workspace</small></div></div><form method="post" action="{{ route('admin.logout') }}">@csrf<button class="vp-signout" type="submit">Sign out</button></form></div>
     </aside>
-    <main class="admin-main">
-        <header class="admin-header"><button class="admin-menu-toggle" type="button" data-menu-toggle aria-label="Open navigation">☰</button><div class="admin-search"><span>⌕</span><input type="search" placeholder="Search users, payments, locations…" aria-label="Global search"><kbd>⌘ K</kbd></div><div class="admin-header-actions"><button class="admin-icon-button" type="button" aria-label="Notifications">♧<i></i></button><button type="button" class="admin-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to dark mode">☾</button><div class="admin-profile"><span class="admin-avatar">{{ strtoupper(substr((string) auth()->user()?->name, 0, 2) ?: 'VA') }}</span><span class="admin-profile-copy"><strong>{{ auth()->user()?->name ?? 'VEEPRO Admin' }}</strong><small>Administrator</small></span><span>⌄</span></div></div></header>
-        <div class="admin-breadcrumb">VEEPRO VPN <span>/</span> Admin <span>/</span> {{ $heading ?? 'Dashboard' }}</div>
+    <main class="vp-main">
+        <header class="vp-header"><button class="vp-menu-toggle" type="button" data-menu-toggle aria-label="Open navigation"><span></span><span></span><span></span></button><div class="vp-global-search"><x-admin.icon name="search" /><input type="search" placeholder="Search anything…" aria-label="Global search"><kbd>⌘ K</kbd></div><div class="vp-header-actions"><button class="vp-header-icon" type="button" aria-label="Notifications"><x-admin.icon name="bell" /><i></i></button><button type="button" class="vp-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch to dark mode">☾</button><div class="vp-profile"><span class="vp-avatar">{{ strtoupper(substr((string) auth()->user()?->name, 0, 2) ?: 'VA') }}</span><span><strong>{{ auth()->user()?->name ?? 'VEEPRO Admin' }}</strong><small>Administrator</small></span><span class="vp-profile-chevron">⌄</span></div></div></header>
+        <div class="vp-breadcrumb">VEEPRO VPN <span>/</span> Admin <span>/</span> {{ $heading ?? 'Dashboard' }}</div>
         @yield('content')
     </main>
 </div>
 <script>
 (() => {
-    const shell = document.querySelector('.admin-shell');
+    const shell = document.querySelector('.vp-shell, .admin-shell');
     const toggle = document.querySelector('[data-theme-toggle]');
     if (!shell || !toggle) return;
     const storageKey = 'veepro-admin-theme';
@@ -63,7 +63,7 @@
     const menuToggle = document.querySelector('[data-menu-toggle]');
     menuToggle?.addEventListener('click', () => shell.classList.toggle('sidebar-open'));
     document.addEventListener('click', (event) => {
-        if (shell.classList.contains('sidebar-open') && !event.target.closest('.admin-side') && !event.target.closest('[data-menu-toggle]')) shell.classList.remove('sidebar-open');
+        if (shell.classList.contains('sidebar-open') && !event.target.closest('.vp-sidebar') && !event.target.closest('[data-menu-toggle]')) shell.classList.remove('sidebar-open');
     });
 })();
 </script>
