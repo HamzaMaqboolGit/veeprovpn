@@ -10,9 +10,6 @@
         @csrf
         @if($editing) @method('PUT') @endif
         <div class="toolbar"><h3>{{ $editing ? 'Edit record' : 'Create record' }}</h3>@if($editing)<a class="secondary" href="{{ route('admin.module', $module) }}">Cancel</a>@endif</div>
-        @if($editing && $module === 'packages')
-            <div class="toolbar-actions"><form method="post" action="{{ route('admin.module.package-duplicate', $editing->id) }}" class="inline-form">@csrf<button class="secondary" type="submit">Duplicate package</button></form><form method="post" action="{{ route('admin.module.package-active', $editing->id) }}" class="inline-form">@csrf<input type="hidden" name="active" value="{{ $editing->active ? 0 : 1 }}"><button class="secondary" type="submit">{{ $editing->active ? 'Deactivate package' : 'Activate package' }}</button></form></div>
-        @endif
         <div class="form-grid">
             @foreach($editableFields as $field)
                 @php($fieldValue = old($field, $editing->{$field} ?? ''))
@@ -37,6 +34,12 @@
         </div>
         <div class="toolbar-actions"><button class="primary" type="submit">{{ $editing ? 'Save changes' : 'Create record' }}</button></div>
     </form>
+    @if($editing && $module === 'packages')
+        <div class="admin-card toolbar-actions package-actions">
+            <form method="post" action="{{ route('admin.module.package-duplicate', $editing->id) }}" class="inline-form">@csrf<button class="secondary" type="submit">Duplicate package</button></form>
+            <form method="post" action="{{ route('admin.module.package-active', $editing->id) }}" class="inline-form">@csrf<input type="hidden" name="active" value="{{ $editing->active ? 0 : 1 }}"><button class="secondary" type="submit">{{ $editing->active ? 'Deactivate package' : 'Activate package' }}</button></form>
+        </div>
+    @endif
     @endif
     @if($module === 'roles-permissions' && $permissions->isNotEmpty() && request()->filled('permissions'))
         <form class="admin-card module-form" method="post" action="{{ route('admin.module.permissions', request()->query('permissions')) }}">
