@@ -115,14 +115,14 @@ class CatalogController
 
     public function createPackage(Request $request): JsonResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'slug' => ['required', 'alpha_dash', 'max:191'], 'description' => ['nullable', 'string'], 'monthlyPrice' => ['required', 'numeric', 'min:0'], 'yearlyPrice' => ['required', 'numeric', 'min:0'], 'currency' => ['nullable', 'string', 'size:3'], 'bandwidthBytes' => ['nullable', 'integer', 'min:0'], 'unlimitedBandwidth' => ['boolean'], 'deviceLimit' => ['nullable', 'integer', 'min:1'], 'active' => ['boolean'], 'popular' => ['boolean'], 'displayOrder' => ['integer']]);
+        $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'slug' => ['required', 'alpha_dash', 'max:191'], 'description' => ['nullable', 'string'], 'monthlyPrice' => ['required', 'numeric', 'min:0'], 'yearlyPrice' => ['required', 'numeric', 'min:0'], 'currency' => ['nullable', 'string', 'size:3'], 'bandwidthBytes' => ['nullable', 'integer', 'min:0'], 'unlimitedBandwidth' => ['boolean'], 'deviceLimit' => ['nullable', 'integer', 'min:1'], 'active' => ['boolean'], 'popular' => ['boolean'], 'displayOrder' => ['integer'], 'stripeProductId' => ['nullable', 'string', 'max:191'], 'stripeMonthlyPriceId' => ['nullable', 'string', 'max:191'], 'stripeYearlyPriceId' => ['nullable', 'string', 'max:191']]);
         $id = (string) Str::uuid(); DB::table('Package')->insert(array_merge(['id' => $id, 'currency' => 'USD', 'unlimitedBandwidth' => false, 'active' => true, 'popular' => false, 'displayOrder' => 0], $data));
         return response()->json(DB::table('Package')->where('id', $id)->first(), 201);
     }
 
     public function updatePackage(Request $request, string $id): JsonResponse
     {
-        $data = $request->validate(['name' => ['sometimes', 'string', 'max:191'], 'slug' => ['sometimes', 'alpha_dash', 'max:191'], 'description' => ['nullable', 'string'], 'monthlyPrice' => ['sometimes', 'numeric', 'min:0'], 'yearlyPrice' => ['sometimes', 'numeric', 'min:0'], 'currency' => ['sometimes', 'string', 'size:3'], 'bandwidthBytes' => ['nullable', 'integer', 'min:0'], 'unlimitedBandwidth' => ['boolean'], 'deviceLimit' => ['nullable', 'integer', 'min:1'], 'active' => ['boolean'], 'popular' => ['boolean'], 'displayOrder' => ['integer']]);
+        $data = $request->validate(['name' => ['sometimes', 'string', 'max:191'], 'slug' => ['sometimes', 'alpha_dash', 'max:191'], 'description' => ['nullable', 'string'], 'monthlyPrice' => ['sometimes', 'numeric', 'min:0'], 'yearlyPrice' => ['sometimes', 'numeric', 'min:0'], 'currency' => ['sometimes', 'string', 'size:3'], 'bandwidthBytes' => ['nullable', 'integer', 'min:0'], 'unlimitedBandwidth' => ['boolean'], 'deviceLimit' => ['nullable', 'integer', 'min:1'], 'active' => ['boolean'], 'popular' => ['boolean'], 'displayOrder' => ['integer'], 'stripeProductId' => ['nullable', 'string', 'max:191'], 'stripeMonthlyPriceId' => ['nullable', 'string', 'max:191'], 'stripeYearlyPriceId' => ['nullable', 'string', 'max:191']]);
         abort_unless(DB::table('Package')->where('id', $id)->exists(), 404); DB::table('Package')->where('id', $id)->update($data);
         return response()->json(DB::table('Package')->where('id', $id)->first());
     }
@@ -174,6 +174,9 @@ class CatalogController
     public function createLocation(Request $request): JsonResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'city' => ['required', 'string', 'max:191'], 'code' => ['required', 'string', 'max:191'], 'countryId' => ['required', 'string'], 'regionId' => ['required', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer'], 'packageIds' => ['sometimes', 'array'], 'packageIds.*' => ['string'], 'serverIds' => ['sometimes', 'array'], 'serverIds.*' => ['string']]);
+        $data['name'] = trim($data['name']);
+        $data['city'] = trim($data['city']);
+        $data['code'] = strtoupper(trim($data['code']));
         $packageIds = array_values(array_unique($data['packageIds'] ?? []));
         $serverIds = array_values(array_unique($data['serverIds'] ?? []));
         unset($data['packageIds'], $data['serverIds']);
@@ -192,6 +195,8 @@ class CatalogController
         $current = DB::table('Location')->where('id', $id)->first();
         abort_unless($current, 404);
         $data = $request->validate(['name' => ['sometimes', 'string', 'max:191'], 'city' => ['sometimes', 'string', 'max:191'], 'code' => ['sometimes', 'string', 'max:191'], 'countryId' => ['sometimes', 'string'], 'regionId' => ['sometimes', 'string'], 'enabled' => ['boolean'], 'displayOrder' => ['integer'], 'packageIds' => ['sometimes', 'array'], 'packageIds.*' => ['string'], 'serverIds' => ['sometimes', 'array'], 'serverIds.*' => ['string']]);
+        foreach (['name', 'city'] as $field) if (array_key_exists($field, $data)) $data[$field] = trim((string) $data[$field]);
+        if (array_key_exists('code', $data)) $data['code'] = strtoupper(trim((string) $data['code']));
         $hasPackageIds = array_key_exists('packageIds', $data);
         $packageIds = array_values(array_unique($data['packageIds'] ?? []));
         $serverIds = array_values(array_unique($data['serverIds'] ?? []));
