@@ -100,4 +100,14 @@ class VeeproAdminModulesTest extends TestCase
             $this->assertStringContainsString("'PackageServer' => 'serverId'", $controller);
         }
     }
+
+    public function test_admin_editor_uses_type_appropriate_controls_for_structured_fields(): void
+    {
+        $view = file_get_contents(base_path('resources/views/admin/module.blade.php'));
+
+        $this->assertStringContainsString("in_array(\$field, ['startsAt', 'endsAt', 'expiresAt', 'scheduledAt']", $view);
+        $this->assertStringContainsString('type="datetime-local"', $view);
+        $this->assertStringContainsString('type="color"', $view);
+        $this->assertStringContainsString("'packageIds', 'serverIds', 'billingCycles'", $view);
+    }
 }

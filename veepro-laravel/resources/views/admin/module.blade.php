@@ -22,10 +22,14 @@
                 <label><span>{{ Illuminate\Support\Str::headline($field) }}</span>
                     @if($field === 'password')
                         <input type="password" name="{{ $field }}" value="" autocomplete="new-password" {{ $editing ? '' : 'required' }}>
-                    @elseif(in_array($field, ['description', 'body', 'htmlContent', 'textContent', 'value', 'tokens'], true))
+                    @elseif(in_array($field, ['description', 'body', 'htmlContent', 'textContent', 'value', 'tokens', 'packageIds', 'serverIds', 'billingCycles'], true))
                         <textarea name="{{ $field }}" rows="3" {{ !$editing && in_array($field, ['value'], true) ? 'required' : '' }}>{{ $isSecret ? '' : $fieldValue }}</textarea>
                     @elseif(in_array($field, ['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'unlimitedBandwidth', 'popular', 'published', 'bannerEnabled', 'autoPopupEnabled'], true))
                         <input type="hidden" name="{{ $field }}" value="0"><input type="checkbox" name="{{ $field }}" value="1" @checked(filter_var($fieldValue, FILTER_VALIDATE_BOOLEAN))>
+                    @elseif(in_array($field, ['startsAt', 'endsAt', 'expiresAt', 'scheduledAt'], true))
+                        <input type="datetime-local" name="{{ $field }}" value="{{ $fieldValue ? str_replace(' ', 'T', substr((string) $fieldValue, 0, 16)) : '' }}">
+                    @elseif(in_array($field, ['lightBackgroundColor', 'darkBackgroundColor', 'lightTextColor', 'darkTextColor'], true) && preg_match('/^#[0-9a-f]{6}$/i', (string) $fieldValue))
+                        <input type="color" name="{{ $field }}" value="{{ $fieldValue }}">
                     @else
                         <input type="text" name="{{ $field }}" value="{{ $isSecret ? '' : $fieldValue }}" {{ in_array($field, ['email', 'name', 'key'], true) && !$editing ? 'required' : '' }}>
                     @endif
