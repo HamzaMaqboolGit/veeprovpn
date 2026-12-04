@@ -9,7 +9,7 @@
     ]
   },
   "resources/css/landing.css": {
-    "file": "assets/landing-CxqsKxzW.css",
+    "file": "assets/landing-BCG2toMZ.css",
     "src": "resources/css/landing.css",
     "isEntry": true,
     "name": "landing",
@@ -45,7 +45,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DE6WMbNR.js",
+    "file": "assets/app-BdGeeUbi.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

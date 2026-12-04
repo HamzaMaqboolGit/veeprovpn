@@ -12,12 +12,16 @@ class LandingPageController
         $packages = collect();
         $locations = collect();
         $features = collect();
+        $appearance = null;
 
         try {
             $settings = DB::table('GlobalSetting')->whereIn('key', [
                 'applicationName', 'chromeWebStoreUrl', 'supportEmail', 'supportUrl',
                 'facebookUrl', 'twitterUrl', 'privacyUrl', 'termsUrl',
+                'logoUrl', 'lightLogoUrl', 'darkLogoUrl', 'faviconUrl', 'demoUrl',
             ])->pluck('value', 'key')->map(fn ($value) => json_decode((string) $value, true) ?? $value);
+
+            $appearance = DB::table('AppearanceSetting')->where('published', true)->orderByDesc('updatedAt')->first();
 
             $packages = DB::table('Package as package')
                 ->where('package.active', true)
@@ -46,7 +50,9 @@ class LandingPageController
         $storeUrl = $settings->get('chromeWebStoreUrl');
         $storeUrl = is_string($storeUrl) ? $storeUrl : null;
         $appName = $settings->get('applicationName') ?: 'VEEPRO VPN';
+        $appearanceTokens = $appearance ? (json_decode((string) $appearance->tokens, true) ?: []) : [];
+        $initialTheme = in_array($appearanceTokens['theme'] ?? 'light', ['light', 'dark'], true) ? ($appearanceTokens['theme'] ?? 'light') : 'light';
 
-        return view('welcome', compact('settings', 'packages', 'locations', 'features', 'storeUrl', 'appName'));
+        return view('welcome', compact('settings', 'packages', 'locations', 'features', 'storeUrl', 'appName', 'appearanceTokens', 'initialTheme'));
     }
 }

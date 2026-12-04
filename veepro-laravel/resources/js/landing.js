@@ -7,9 +7,10 @@ const bootLanding = () => {
     const setTheme = (theme) => {
         body.dataset.theme = theme;
         localStorage.setItem('veepro-landing-theme', theme);
+        document.querySelectorAll('[data-light-logo]').forEach((logo) => { logo.src = theme === 'dark' ? (logo.dataset.darkLogo || logo.dataset.lightLogo) : logo.dataset.lightLogo; });
         themeButtons.forEach((button) => button.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
     };
-    setTheme(localStorage.getItem('veepro-landing-theme') || 'light');
+    setTheme(localStorage.getItem('veepro-landing-theme') || body.dataset.theme || 'light');
     themeButtons.forEach((button) => button.addEventListener('click', () => setTheme(body.dataset.theme === 'dark' ? 'light' : 'dark')));
     mobileButton?.addEventListener('click', () => { const open = mobileMenu?.classList.toggle('is-open'); mobileButton.setAttribute('aria-expanded', open ? 'true' : 'false'); });
     mobileMenu?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => { mobileMenu.classList.remove('is-open'); mobileButton?.setAttribute('aria-expanded', 'false'); }));
@@ -26,6 +27,10 @@ const bootLanding = () => {
     document.querySelectorAll('[data-reveal]').forEach((element) => new IntersectionObserver(([entry], observer) => { if (entry.isIntersecting) { element.classList.add('is-visible'); observer.disconnect(); } }, { threshold: .12 }).observe(element));
     document.querySelectorAll('[data-faq]').forEach((item) => item.querySelector('button')?.addEventListener('click', () => { document.querySelectorAll('[data-faq]').forEach((other) => { if (other !== item) other.classList.remove('is-open'); }); item.classList.toggle('is-open'); }));
     document.querySelectorAll('[data-pricing-toggle] button').forEach((button) => button.addEventListener('click', () => { document.querySelectorAll('[data-pricing-toggle] button').forEach((other) => other.classList.toggle('is-active', other === button)); document.querySelectorAll('[data-monthly],[data-yearly]').forEach((price) => price.hidden = button.dataset.pricingToggle !== price.dataset.pricePeriod); }));
-    document.querySelectorAll('[data-showcase-tab]').forEach((button) => button.addEventListener('click', () => { document.querySelectorAll('[data-showcase-tab]').forEach((other) => other.classList.toggle('is-active', other === button)); document.querySelectorAll('[data-showcase-panel]').forEach((panel) => panel.hidden = panel.dataset.showcasePanel !== button.dataset.showcaseTab); }));
+    const showcaseTabs = [...document.querySelectorAll('[data-showcase-tab]')];
+    const showcasePanels = [...document.querySelectorAll('[data-showcase-panel]')];
+    const activateShowcase = (button) => { showcaseTabs.forEach((other) => { const active = other === button; other.classList.toggle('is-active', active); other.setAttribute('aria-selected', active ? 'true' : 'false'); }); showcasePanels.forEach((panel) => { const active = panel.dataset.showcasePanel === button.dataset.showcaseTab; panel.hidden = !active; panel.classList.toggle('is-active', active); }); };
+    showcaseTabs.forEach((button, index) => { button.addEventListener('click', () => activateShowcase(button)); button.addEventListener('keydown', (event) => { if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return; event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? showcaseTabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + showcaseTabs.length) % showcaseTabs.length; showcaseTabs[next].focus(); activateShowcase(showcaseTabs[next]); }); });
+    if (showcaseTabs[0]) activateShowcase(showcaseTabs[0]);
 };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootLanding); else bootLanding();
