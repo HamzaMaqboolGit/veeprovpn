@@ -4,7 +4,7 @@ This matrix is intentionally evidence-based. A local build is not treated as pro
 
 | Gate | Evidence in this workspace | Status |
 |---|---|---|
-| Laravel application boots | `php artisan test`, public availability feature tests | Passed locally: 27 tests / 446 assertions |
+| Laravel application boots | `php artisan test`, public availability feature tests | Passed locally: 28 tests / 449 assertions |
 | Production assets compile | `npm run build`, committed `public/build/` manifest and files | Passed locally; PHP-only deployment artifact is committed |
 | API route parity foundation | `php artisan route:list --path=api/v1`, `VeeproApiContractTest` | 162 routes present; legacy route assertions pass; Stripe webhook is database-guarded |
 | Legacy SQL preserved | `database/sql/VEEPRO-database-schema.sql`, original Prisma schema inventory | Exact 53-model/53-table match; no missing or extra legacy tables |

@@ -104,13 +104,14 @@ class VeeproDbCheck extends Command
             }
 
             $result['schema_compatible'] = $missing === [] && $missingColumns === [];
-            if ($result['connection'] && $result['schema_compatible'] && $result['required_settings']['missing'] === []) {
+            $nativeConnection = ($result['native_pdo']['connection'] ?? false) === true;
+            if ($nativeConnection && $result['connection'] && $result['schema_compatible'] && $result['required_settings']['missing'] === []) {
                 $this->info('VEEPRO database check passed: MySQL query, schema, and system settings are ready.');
                 $this->outputResult($result);
                 return self::SUCCESS;
             }
 
-            $this->error('VEEPRO database check failed: review missing tables or system settings.');
+            $this->error('VEEPRO database check failed: native PDO, Laravel query, schema, and system settings must all pass.');
         } catch (Throwable $exception) {
             $result['error'] = [
                 'class' => $exception::class,

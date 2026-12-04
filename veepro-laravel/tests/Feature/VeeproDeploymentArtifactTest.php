@@ -53,6 +53,15 @@ class VeeproDeploymentArtifactTest extends TestCase
         $this->assertStringNotContainsString('DATABASE_ADMIN_URL=', $environment);
     }
 
+    public function test_database_check_requires_native_pdo_and_laravel_queries(): void
+    {
+        $command = file_get_contents(base_path('app/Console/Commands/VeeproDbCheck.php'));
+
+        $this->assertStringContainsString("\$nativeConnection = (\$result['native_pdo']['connection'] ?? false) === true", $command);
+        $this->assertStringContainsString("if (\$nativeConnection && \$result['connection']", $command);
+        $this->assertStringContainsString('native PDO, Laravel query, schema, and system settings must all pass', $command);
+    }
+
     public function test_fresh_sql_contains_every_legacy_prisma_table_and_framework_support_table(): void
     {
         $prisma = file_get_contents(base_path('../packages/database/prisma/schema.prisma'));
