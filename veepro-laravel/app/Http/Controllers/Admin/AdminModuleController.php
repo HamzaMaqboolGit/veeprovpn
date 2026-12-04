@@ -519,7 +519,15 @@ class AdminModuleController
         $copy['slug'] = $source->slug.'-copy-'.substr(str_replace('-', '', $newId), 0, 8);
         $copy['active'] = false;
         $copy['popular'] = false;
-        DB::table('Package')->insert($copy);
+        DB::transaction(function () use ($copy, $id, $newId): void {
+            DB::table('Package')->insert($copy);
+            foreach (['PackageFeature' => 'featureId', 'PackageLocation' => 'locationId', 'PackageServer' => 'serverId'] as $pivot => $relatedKey) {
+                $rows = DB::table($pivot)->where('packageId', $id)->pluck($relatedKey)->all();
+                if ($rows !== []) {
+                    DB::table($pivot)->insert(array_map(fn (string $relatedId): array => ['packageId' => $newId, $relatedKey => $relatedId], $rows));
+                }
+            }
+        });
         $this->audit('CREATE', 'Package', $newId, 'packages', ['duplicatedFrom' => $id]);
         return redirect()->route('admin.module', 'packages')->with('status', 'Package duplicated as an inactive package.');
     }

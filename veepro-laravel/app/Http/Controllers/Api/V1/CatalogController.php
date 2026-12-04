@@ -160,7 +160,15 @@ class CatalogController
             'popular' => false,
             'displayOrder' => $source->displayOrder,
         ];
-        DB::table('Package')->insert($copy);
+        DB::transaction(function () use ($copy, $id, $newId): void {
+            DB::table('Package')->insert($copy);
+            foreach (['PackageFeature' => 'featureId', 'PackageLocation' => 'locationId', 'PackageServer' => 'serverId'] as $pivot => $relatedKey) {
+                $rows = DB::table($pivot)->where('packageId', $id)->pluck($relatedKey)->all();
+                if ($rows !== []) {
+                    DB::table($pivot)->insert(array_map(fn (string $relatedId): array => ['packageId' => $newId, $relatedKey => $relatedId], $rows));
+                }
+            }
+        });
         return response()->json(DB::table('Package')->where('id', $newId)->first(), 201);
     }
 

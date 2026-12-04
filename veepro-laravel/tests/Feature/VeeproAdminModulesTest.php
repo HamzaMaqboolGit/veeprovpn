@@ -88,4 +88,16 @@ class VeeproAdminModulesTest extends TestCase
         $this->assertStringContainsString("['packageIds', 'serverIds', 'billingCycles']", $controller);
         $this->assertStringContainsString("preg_split('/[,\\n]+/', \$value)", $controller);
     }
+
+    public function test_package_duplication_preserves_catalog_pivots(): void
+    {
+        $admin = file_get_contents(base_path('app/Http/Controllers/Admin/AdminModuleController.php'));
+        $catalog = file_get_contents(base_path('app/Http/Controllers/Api/V1/CatalogController.php'));
+
+        foreach ([$admin, $catalog] as $controller) {
+            $this->assertStringContainsString("'PackageFeature' => 'featureId'", $controller);
+            $this->assertStringContainsString("'PackageLocation' => 'locationId'", $controller);
+            $this->assertStringContainsString("'PackageServer' => 'serverId'", $controller);
+        }
+    }
 }
