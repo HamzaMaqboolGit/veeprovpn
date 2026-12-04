@@ -36,4 +36,15 @@ class VeeproSchemaWriteCompatibilityTest extends TestCase
         $this->assertStringContainsString("if (\$module === 'coupon-codes')", $controller);
         $this->assertStringContainsString("'enabled' => false, 'maintenance' => true", $controller);
     }
+
+    public function test_blade_package_editor_exposes_the_full_legacy_package_contract(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Admin/AdminModuleController.php'));
+        $view = file_get_contents(base_path('resources/views/admin/module.blade.php'));
+
+        foreach (['bandwidthBytes', 'unlimitedBandwidth', 'deviceLimit', 'popular', 'displayOrder', 'stripeProductId', 'stripeMonthlyPriceId', 'stripeYearlyPriceId'] as $field) {
+            $this->assertStringContainsString($field, $controller);
+        }
+        $this->assertStringContainsString("'unlimitedBandwidth', 'popular'", $view);
+    }
 }

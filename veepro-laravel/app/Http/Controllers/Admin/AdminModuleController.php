@@ -63,7 +63,7 @@ class AdminModuleController
         'countries' => ['code', 'name', 'flag', 'enabled'],
         'regions' => ['name', 'countryId'],
         'proxy-servers' => ['identifier', 'name', 'hostname', 'ipAddress', 'port', 'protocol', 'username', 'password', 'capacity', 'enabled', 'maintenance', 'locationId'],
-        'packages' => ['name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'active'],
+        'packages' => ['name', 'slug', 'description', 'monthlyPrice', 'yearlyPrice', 'currency', 'stripeProductId', 'stripeMonthlyPriceId', 'stripeYearlyPriceId', 'bandwidthBytes', 'unlimitedBandwidth', 'deviceLimit', 'active', 'popular', 'displayOrder'],
         'feature-manager' => ['key', 'name', 'enabled'],
         'notifications' => ['title', 'body', 'campaignId', 'couponCode', 'ctaLabel', 'targetAudience', 'expiresAt', 'scheduledAt'],
         'popup-templates' => ['name', 'configuration', 'active', 'starterKey'],
