@@ -26,4 +26,15 @@ class VeeproRuntimeConfigurationTest extends TestCase
         $this->assertArrayHasKey('username', $smtp);
         $this->assertArrayHasKey('password', $smtp);
     }
+
+    public function test_public_config_reads_extension_manifest_settings(): void
+    {
+        $source = file_get_contents(base_path('app/Http/Controllers/Api/V1/ConfigController.php'));
+
+        $this->assertNotFalse($source);
+        $this->assertStringContainsString("'extensionManifestName'", $source);
+        $this->assertStringContainsString("'extensionManifestShortName'", $source);
+        $this->assertStringContainsString("'extensionManifestDescription'", $source);
+        $this->assertStringContainsString("'manifest' =>", $source);
+    }
 }
