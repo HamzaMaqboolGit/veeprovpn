@@ -27,7 +27,15 @@ Frontend assets are compiled before upload with `npm ci && npm run build` and ar
 
 ## Fresh installation
 
-Create an empty MySQL database and import `database/sql/VEEPRO-database-schema.sql`. The Laravel migrations then add only the framework support tables needed for sessions, queues/cache, and Sanctum tokens. Never import this file over an existing production database without a verified backup and an explicit migration plan.
+Create an empty MySQL database and import `database/sql/VEEPRO-database-schema.sql`, then import `database/sql/seeds.sql`. The seed file is idempotent and creates only required system roles, permissions, settings, packages, and system email templates; it creates no administrator, user, location, proxy, payment, or subscription records. The Laravel migrations then add only the framework support tables needed for sessions, queues/cache, and Sanctum tokens. Never import either SQL file over an existing production database without a verified backup and an explicit migration plan.
+
+## Deployment ZIP
+
+`veepro-laravel-hostinger.zip` is a PHP deployment bundle containing the Laravel
+application, Composer `vendor/` dependencies, compiled `public/build/` assets,
+SQL files, and deployment documentation. It intentionally excludes `.env`,
+`node_modules/`, tests, and Git metadata. Upload and extract it outside the
+public directory, then point the website document root at its `public/` folder.
 
 ## Administrator initialization
 
