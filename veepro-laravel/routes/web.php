@@ -7,6 +7,7 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminModuleController;
+use App\Http\Controllers\Admin\AdminImportController;
 use App\Http\Controllers\LandingPageController;
 use App\Http\Middleware\VeeproDatabaseAvailable;
 
@@ -25,6 +26,11 @@ Route::middleware([VeeproDatabaseAvailable::class, 'auth', 'admin'])->prefix('ad
     Route::post('/module/general-settings/save', [AdminModuleController::class, 'saveGeneralSettings'])->name('module.general-settings.save');
     Route::post('/module/appearance/save', [AdminModuleController::class, 'saveAppearanceSettings'])->name('module.appearance.save');
     Route::post('/module/email-smtp/save', [AdminModuleController::class, 'saveSmtpSettings'])->name('module.smtp-save');
+    Route::get('/module/import-history', [AdminImportController::class, 'history'])->name('module.import-history');
+    Route::get('/module/import-history/{id}/errors', [AdminImportController::class, 'errors'])->name('module.import-errors');
+    Route::get('/module/{module}/import/template/{format}', [AdminImportController::class, 'template'])->name('module.import-template');
+    Route::post('/module/{module}/import/preview', [AdminImportController::class, 'preview'])->name('module.import-preview');
+    Route::post('/module/{module}/import/commit', [AdminImportController::class, 'commit'])->name('module.import-commit');
     Route::get('/module/{module}', [AdminModuleController::class, 'show'])->name('module');
     Route::post('/module/integrations/stripe-test', [AdminModuleController::class, 'testStripe'])->name('module.stripe-test');
     Route::post('/module/backups-restore/create', [AdminModuleController::class, 'createBackup'])->name('module.backup-create');

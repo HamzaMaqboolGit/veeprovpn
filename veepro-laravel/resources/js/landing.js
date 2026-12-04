@@ -14,7 +14,8 @@ const bootLanding = () => {
     mobileButton?.addEventListener('click', () => { const open = mobileMenu?.classList.toggle('is-open'); mobileButton.setAttribute('aria-expanded', open ? 'true' : 'false'); });
     mobileMenu?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => { mobileMenu.classList.remove('is-open'); mobileButton?.setAttribute('aria-expanded', 'false'); }));
     document.addEventListener('click', (event) => { if (mobileMenu?.classList.contains('is-open') && !mobileMenu.contains(event.target) && !mobileButton.contains(event.target)) mobileMenu.classList.remove('is-open'); });
-    const onScroll = () => nav?.classList.toggle('is-scrolled', window.scrollY > 24);
+    let scrollFrame = 0; let scrolled = false;
+    const onScroll = () => { if (scrollFrame) return; scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; const next = window.scrollY > 24; if (next !== scrolled) { scrolled = next; nav?.classList.toggle('is-scrolled', next); } }); };
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
     const sectionLinks = [...document.querySelectorAll('[data-section-links] a')];
     const sections = sectionLinks.map((link) => document.querySelector(link.getAttribute('href'))).filter(Boolean);

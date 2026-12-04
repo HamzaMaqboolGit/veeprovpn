@@ -10,6 +10,7 @@
         $runtimeRadius = ['small' => '8px', 'medium' => '12px', 'large' => '16px', 'rounded' => '24px'][$runtimeTokens['radius'] ?? 'medium'] ?? '12px';
     @endphp
     <title>{{ $title ?? 'VEEPRO Admin' }}</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     @vite(['resources/css/veepro-shell.css', 'resources/css/veepro-admin.css', 'resources/css/veepro-users.css', 'resources/js/app.js'])
 </head>
 <body class="admin-body" data-configured-theme="{{ $runtimeTokens['theme'] ?? 'system' }}" style="--vp-user-blue:{{ $runtimeTokens['primary'] ?? '#2563EB' }};--vp-user-page:{{ $runtimeTokens['background'] ?? '#F6F8FB' }};--vp-user-sidebar:{{ $runtimeTokens['sidebar'] ?? '#0F172A' }};--vp-user-ink:{{ $runtimeTokens['text'] ?? '#0F172A' }};--vp-user-radius:{{ $runtimeRadius }}">

@@ -813,6 +813,23 @@ ALTER TABLE `Campaign` ADD CONSTRAINT `Campaign_popupTemplateId_fkey` FOREIGN KE
 
 -- Laravel infrastructure tables. These are additive and separate from the
 -- preserved VEEPRO PascalCase schema.
+CREATE TABLE IF NOT EXISTS `ImportHistory` (
+  `id` varchar(191) NOT NULL,
+  `module` varchar(80) NOT NULL,
+  `fileName` varchar(255) NOT NULL,
+  `importedBy` varchar(191) DEFAULT NULL,
+  `totalRecords` int unsigned NOT NULL DEFAULT 0,
+  `successfulRecords` int unsigned NOT NULL DEFAULT 0,
+  `updatedRecords` int unsigned NOT NULL DEFAULT 0,
+  `skippedRecords` int unsigned NOT NULL DEFAULT 0,
+  `failedRecords` int unsigned NOT NULL DEFAULT 0,
+  `status` varchar(30) NOT NULL DEFAULT 'pending',
+  `errors` longtext DEFAULT NULL,
+  `createdAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `completedAt` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`), KEY `ImportHistory_module_createdAt_idx` (`module`,`createdAt`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `sessions` (
   `id` varchar(255) NOT NULL,
   `user_id` varchar(191) DEFAULT NULL,
