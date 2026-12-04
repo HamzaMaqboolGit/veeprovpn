@@ -284,21 +284,32 @@ class AdminModuleController
         $from = $request->date('from')?->startOfDay() ?? now()->subDays(30)->startOfDay();
         $to = $request->date('to')?->endOfDay() ?? now()->endOfDay();
         $search = trim((string) $request->query('search', ''));
+        $packageId = trim((string) $request->query('package', ''));
+        $locationId = trim((string) $request->query('location', ''));
+        $serverId = trim((string) $request->query('server', ''));
+        $currency = strtoupper(trim((string) $request->query('currency', '')));
         $page = max(1, (int) $request->query('page', 1));
         $perPage = 25;
         $safe = static function (callable $query, mixed $fallback = null): mixed { try { return $query(); } catch (\Throwable) { return $fallback; } };
-        $totals = $safe(fn () => DB::table('UsageRecord')->whereBetween('recordedAt', [$from, $to])->selectRaw('COALESCE(SUM(downloadBytes),0) download, COALESCE(SUM(uploadBytes),0) upload, COUNT(*) records')->first(), (object) ['download' => 0, 'upload' => 0, 'records' => 0]);
+        $applyUsageFilters = function ($query) use ($packageId, $locationId, $serverId) {
+            if ($packageId !== '') $query->whereExists(fn ($q) => $q->select(DB::raw(1))->from('BandwidthUsage as filterUsage')->join('Subscription as filterSubscription', 'filterSubscription.userId', '=', 'filterUsage.userId')->whereColumn('filterUsage.id', 'record.usageId')->where('filterSubscription.packageId', $packageId));
+            if ($locationId !== '') $query->whereExists(fn ($q) => $q->select(DB::raw(1))->from('ProxySession as filterSession')->join('ProxyServer as filterServer', 'filterServer.id', '=', 'filterSession.serverId')->whereColumn('filterSession.id', 'record.sessionId')->where('filterServer.locationId', $locationId));
+            if ($serverId !== '') $query->whereExists(fn ($q) => $q->select(DB::raw(1))->from('ProxySession as filterSession')->whereColumn('filterSession.id', 'record.sessionId')->where('filterSession.serverId', $serverId));
+            return $query;
+        };
+        $totals = $safe(fn () => $applyUsageFilters(DB::table('UsageRecord as record')->whereBetween('record.recordedAt', [$from, $to]))->selectRaw('COALESCE(SUM(record.downloadBytes),0) download, COALESCE(SUM(record.uploadBytes),0) upload, COUNT(*) records')->first(), (object) ['download' => 0, 'upload' => 0, 'records' => 0]);
         $active = $safe(fn () => DB::table('ProxySession')->where('status', 'CONNECTED')->count(), 0);
-        $recordsQuery = DB::table('UsageRecord as record')->leftJoin('BandwidthUsage as usage', 'usage.id', '=', 'record.usageId')->whereBetween('record.recordedAt', [$from, $to]);
+        $recordsQuery = $applyUsageFilters(DB::table('UsageRecord as record')->leftJoin('BandwidthUsage as usage', 'usage.id', '=', 'record.usageId')->whereBetween('record.recordedAt', [$from, $to]));
         if ($search !== '') $recordsQuery->where(function ($query) use ($search): void { $query->where('record.id', 'like', '%'.$search.'%')->orWhere('record.sessionId', 'like', '%'.$search.'%')->orWhere('record.usageId', 'like', '%'.$search.'%'); });
         $records = $safe(fn () => $recordsQuery->orderByDesc('record.recordedAt')->paginate($perPage, ['record.id', 'record.usageId', 'record.sessionId', 'record.downloadBytes', 'record.uploadBytes', 'record.recordedAt'], 'page', $page), collect());
-        $chart = $safe(fn () => DB::table('UsageRecord')->whereBetween('recordedAt', [$from, $to])->selectRaw('DATE(recordedAt) as day, SUM(downloadBytes) as download, SUM(uploadBytes) as upload')->groupByRaw('DATE(recordedAt)')->orderBy('day')->get(), collect());
+        $chart = $safe(fn () => $applyUsageFilters(DB::table('UsageRecord as record')->whereBetween('record.recordedAt', [$from, $to]))->selectRaw('DATE(record.recordedAt) as day, SUM(record.downloadBytes) as download, SUM(record.uploadBytes) as upload')->groupByRaw('DATE(record.recordedAt)')->orderBy('day')->get(), collect());
         $byLocation = $safe(fn () => DB::table('UsageRecord as record')->join('ProxySession as session', 'session.id', '=', 'record.sessionId')->join('ProxyServer as server', 'server.id', '=', 'session.serverId')->join('Location as location', 'location.id', '=', 'server.locationId')->whereBetween('record.recordedAt', [$from, $to])->select('location.name')->selectRaw('SUM(record.downloadBytes + record.uploadBytes) as bytes')->groupBy('location.id', 'location.name')->orderByDesc('bytes')->limit(6)->get(), collect());
         $byPackage = $safe(fn () => DB::table('UsageRecord as record')->join('BandwidthUsage as usage', 'usage.id', '=', 'record.usageId')->join('Subscription as subscription', 'subscription.userId', '=', 'usage.userId')->join('Package as package', 'package.id', '=', 'subscription.packageId')->whereBetween('record.recordedAt', [$from, $to])->select('package.name')->selectRaw('SUM(record.downloadBytes + record.uploadBytes) as bytes')->groupBy('package.id', 'package.name')->orderByDesc('bytes')->limit(6)->get(), collect());
         $recent = $safe(fn () => DB::table('ProxySession as session')->leftJoin('User as user', 'user.id', '=', 'session.userId')->leftJoin('ProxyServer as server', 'server.id', '=', 'session.serverId')->orderByDesc('session.startedAt')->limit(6)->get(['session.id', 'session.status', 'session.startedAt', 'user.email', 'server.name']), collect());
-        $grossRevenue = $safe(fn () => DB::table('Payment')->where('status', 'succeeded')->whereBetween('createdAt', [$from, $to])->selectRaw('currency, SUM(amount) as amount, COUNT(*) as count')->groupBy('currency')->get(), collect());
+        $grossRevenue = $safe(fn () => DB::table('Payment')->where('status', 'succeeded')->when($currency !== '', fn ($q) => $q->where('currency', $currency))->whereBetween('createdAt', [$from, $to])->selectRaw('currency, SUM(amount) as amount, COUNT(*) as count')->groupBy('currency')->get(), collect());
         $refunds = $safe(fn () => DB::table('Refund')->where('status', 'succeeded')->whereBetween('createdAt', [$from, $to])->selectRaw('currency, SUM(amount) as amount')->groupBy('currency')->get(), collect());
         $subscriptionCounts = $safe(fn () => DB::table('Subscription')->whereBetween('createdAt', [$from, $to])->selectRaw('DATE(createdAt) as day, COUNT(*) as newSubscriptions')->groupByRaw('DATE(createdAt)')->orderBy('day')->get(), collect());
+        $registrationCounts = $safe(fn () => DB::table('User')->whereBetween('createdAt', [$from, $to])->selectRaw('DATE(createdAt) as day, COUNT(*) as registrations')->groupByRaw('DATE(createdAt)')->orderBy('day')->get(), collect());
         $activeSubscriptions = $safe(fn () => DB::table('Subscription')->whereIn('status', ['ACTIVE', 'TRIALING'])->count(), 0);
         $connectionCounts = $safe(fn () => DB::table('ProxySession')->whereBetween('startedAt', [$from, $to])->selectRaw("SUM(status = 'CONNECTED') as successful, SUM(status = 'FAILED') as failed, COUNT(*) as total")->first(), (object) ['successful' => 0, 'failed' => 0, 'total' => 0]);
         $serverHealth = $safe(function () {
@@ -312,7 +323,21 @@ class AdminModuleController
         $packages = $safe(fn () => DB::table('Package')->orderBy('displayOrder')->get(['id', 'name']), collect());
         $locations = $safe(fn () => DB::table('Location')->orderBy('name')->get(['id', 'name']), collect());
         $servers = $safe(fn () => DB::table('ProxyServer')->orderBy('name')->get(['id', 'name']), collect());
-        return view('admin.usage-analytics.index', compact('from', 'to', 'search', 'records', 'chart', 'byLocation', 'byPackage', 'recent', 'active', 'totals', 'grossRevenue', 'refunds', 'subscriptionCounts', 'activeSubscriptions', 'connectionCounts', 'serverHealth', 'packageDistribution', 'locationBandwidth', 'packages', 'locations', 'servers'));
+        $currencies = $safe(fn () => DB::table('Payment')->whereNotNull('currency')->distinct()->orderBy('currency')->pluck('currency'), collect());
+        $audience = [
+            'users' => $safe(fn () => DB::table('User')->count(), 0),
+            'guests' => $safe(fn () => DB::table('GuestAccount')->distinct('userId')->count('userId'), 0),
+            'premium' => $safe(fn () => DB::table('Subscription')->whereIn('status', ['ACTIVE', 'TRIALING'])->distinct('userId')->count('userId'), 0),
+            'new' => $safe(fn () => DB::table('User')->whereBetween('createdAt', [$from, $to])->count(), 0),
+        ];
+        $revenueMetrics = [
+            'failedPayments' => $safe(fn () => DB::table('Payment')->where('status', '!=', 'succeeded')->whereBetween('createdAt', [$from, $to])->count(), 0),
+            'payingUsers' => $safe(fn () => DB::table('Payment')->where('status', 'succeeded')->whereBetween('createdAt', [$from, $to])->distinct('userId')->count('userId'), 0),
+            'monthlySubscriptions' => $safe(fn () => DB::table('Subscription')->where('billingCycle', 'monthly')->whereIn('status', ['ACTIVE', 'TRIALING'])->count(), 0),
+            'yearlySubscriptions' => $safe(fn () => DB::table('Subscription')->where('billingCycle', 'yearly')->whereIn('status', ['ACTIVE', 'TRIALING'])->count(), 0),
+        ];
+        $avgDuration = $safe(fn () => DB::table('ProxySession')->whereBetween('startedAt', [$from, $to])->whereNotNull('endedAt')->selectRaw('AVG(TIMESTAMPDIFF(SECOND, startedAt, endedAt)) as seconds')->value('seconds'), null);
+        return view('admin.usage-analytics.index', compact('from', 'to', 'search', 'packageId', 'locationId', 'serverId', 'currency', 'records', 'chart', 'byLocation', 'byPackage', 'recent', 'active', 'totals', 'grossRevenue', 'refunds', 'subscriptionCounts', 'registrationCounts', 'activeSubscriptions', 'connectionCounts', 'serverHealth', 'packageDistribution', 'locationBandwidth', 'packages', 'locations', 'servers', 'currencies', 'audience', 'revenueMetrics', 'avgDuration'));
     }
 
     private function showUsers(Request $request)

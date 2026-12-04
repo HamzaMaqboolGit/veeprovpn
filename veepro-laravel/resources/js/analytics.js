@@ -9,5 +9,6 @@ const bootAnalyticsCharts = () => {
     const revenue=data.revenue||[]; line('revenue',revenue.map(x=>x.day),[{label:'Revenue',data:revenue.map(x=>Number(x.download||x.amount||0)),borderColor:'#2563EB',backgroundColor:'rgba(37,99,235,.13)',fill:true,tension:.36,pointRadius:0}]);
     const traffic=data.traffic||[]; line('traffic',traffic.map(x=>x.day),[{label:'Download',data:traffic.map(x=>Number(x.download||0)),borderColor:'#2563EB',backgroundColor:'rgba(37,99,235,.12)',fill:true,tension:.36,pointRadius:0},{label:'Upload',data:traffic.map(x=>Number(x.upload||0)),borderColor:'#06B6D4',backgroundColor:'transparent',fill:false,tension:.36,pointRadius:0}]);
     const subscriptions=data.subscriptions||[]; line('subscriptions',subscriptions.map(x=>x.day),[{label:'New subscriptions',data:subscriptions.map(x=>Number(x.newSubscriptions||0)),borderColor:'#10B981',backgroundColor:'rgba(16,185,129,.12)',fill:true,tension:.36,pointRadius:0}]);
+    const audience=data.audience||[]; line('audience',audience.map(x=>x.day),[{label:'Registrations',data:audience.map(x=>Number(x.registrations||0)),borderColor:'#2563EB',backgroundColor:'rgba(37,99,235,.12)',fill:true,tension:.36,pointRadius:0}]);
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootAnalyticsCharts);else bootAnalyticsCharts();
