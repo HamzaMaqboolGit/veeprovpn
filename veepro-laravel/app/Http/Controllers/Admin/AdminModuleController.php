@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Stripe\StripeClient;
 use Symfony\Component\Process\Process;
 
@@ -58,7 +59,7 @@ class AdminModuleController
     /** Only these fields can be written from the Blade admin surface. */
     private const EDITABLE = [
         'users' => ['email', 'name', 'phone', 'password'],
-        'admin-users' => ['email', 'name', 'phone', 'password', 'roleName'],
+        'admin-users' => ['email', 'name', 'phone', 'password', 'roleId'],
         'locations' => ['name', 'city', 'code', 'countryId', 'regionId', 'enabled', 'displayOrder', 'packageIds', 'serverIds'],
         'countries' => ['code', 'name', 'flag', 'enabled'],
         'regions' => ['name', 'countryId'],
@@ -100,6 +101,12 @@ class AdminModuleController
         if ($module === 'users') {
             return $this->showUsers($request);
         }
+        if ($module === 'admin-users') {
+            return $this->showAdministrators($request);
+        }
+        if ($module === 'roles-permissions') {
+            return $this->showRolesPermissions($request);
+        }
         $definition = self::MODULES[$module];
         $search = trim((string) $request->query('search', ''));
         $page = max(1, (int) $request->query('page', 1));
@@ -114,6 +121,11 @@ class AdminModuleController
         $diagnostics = null;
         $backups = [];
         $campaignAnalytics = null;
+        $countries = collect();
+        $regions = collect();
+        $packages = collect();
+        $locations = collect();
+        $servers = collect();
         $sort = (string) $request->query('sort', 'createdAt');
         $direction = strtolower((string) $request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
         $sortColumn = 'id';
@@ -143,6 +155,13 @@ class AdminModuleController
                 $permissions = DB::table('Permission')->orderBy('name')->get(['id', 'name']);
                 $roleId = (string) $request->query('permissions', '');
                 if ($roleId !== '') $assignedPermissionIds = DB::table('RolePermission')->where('roleId', $roleId)->pluck('permissionId')->all();
+            }
+            if (in_array($module, ['locations', 'regions', 'proxy-servers', 'offers-campaigns', 'coupon-codes'], true)) {
+                $countries = DB::table('Country')->orderBy('name')->get(['id', 'name', 'code']);
+                $regions = DB::table('Region')->orderBy('name')->get(['id', 'name', 'countryId']);
+                $packages = DB::table('Package')->orderBy('displayOrder')->orderBy('name')->get(['id', 'name', 'slug']);
+                $locations = DB::table('Location')->orderBy('name')->get(['id', 'name', 'city']);
+                $servers = DB::table('ProxyServer')->orderBy('name')->get(['id', 'name', 'identifier']);
             }
             if ($module === 'support-tickets' && $request->filled('ticket')) {
                 $ticketMessages = DB::table('TicketMessage')->where('ticketId', (string) $request->query('ticket'))->orderBy('createdAt')->get();
@@ -186,7 +205,7 @@ class AdminModuleController
             $rows = collect();
         }
 
-        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages', 'diagnostics', 'backups', 'campaignAnalytics', 'sortColumn', 'direction') + [
+        return view('admin.module', compact('module', 'search', 'page', 'perPage', 'total', 'columns', 'rows', 'editing', 'permissions', 'assignedPermissionIds', 'ticketMessages', 'diagnostics', 'backups', 'campaignAnalytics', 'sortColumn', 'direction', 'countries', 'regions', 'packages', 'locations', 'servers') + [
             'title' => $definition['title'],
             'table' => $definition['table'],
             'editableFields' => self::EDITABLE[$module] ?? [],
@@ -384,6 +403,36 @@ class AdminModuleController
         return view('admin.users.index', compact('rows', 'total', 'page', 'perPage', 'search', 'status', 'verification', 'packageId', 'packages', 'editing', 'stats'));
     }
 
+    private function showAdministrators(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = 20;
+        $query = DB::table('User as user')
+            ->select(['user.id', 'user.name', 'user.email', 'user.phone', 'user.createdAt'])
+            ->selectSub(DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->selectRaw("GROUP_CONCAT(role.name ORDER BY role.name SEPARATOR ', ')")->whereColumn('link.userId', 'user.id'), 'roleNames')
+            ->whereExists(fn ($roles) => $roles->selectRaw('1')->from('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->whereColumn('link.userId', 'user.id')->whereIn(DB::raw('UPPER(role.name)'), ['ADMIN', 'SUPER_ADMIN']));
+        if ($search !== '') $query->where(fn ($builder) => $builder->where('user.name', 'like', "%{$search}%")->orWhere('user.email', 'like', "%{$search}%"));
+        $total = (clone $query)->count('user.id');
+        $rows = $query->orderBy('user.name')->offset(($page - 1) * $perPage)->limit($perPage)->get();
+        $roles = DB::table('Role')->orderBy('name')->get(['id', 'name']);
+        $editing = $request->filled('edit') ? DB::table('User')->where('id', (string) $request->query('edit'))->first(['id', 'name', 'email', 'phone']) : null;
+        if ($editing) $editing->roleId = DB::table('UserRole')->where('userId', $editing->id)->value('roleId');
+        return view('admin.administrators.index', compact('rows', 'total', 'page', 'perPage', 'search', 'roles', 'editing'));
+    }
+
+    private function showRolesPermissions(Request $request)
+    {
+        $roles = DB::table('Role as role')->select(['role.id', 'role.name'])
+            ->selectSub(DB::table('UserRole')->selectRaw('COUNT(*)')->whereColumn('UserRole.roleId', 'role.id'), 'administratorCount')->orderBy('role.name')->get();
+        $permissions = DB::table('Permission')->orderBy('name')->get(['id', 'name']);
+        $editing = $request->filled('edit') ? DB::table('Role')->where('id', (string) $request->query('edit'))->first() : null;
+        $permissionRoleId = (string) $request->query('permissions', '');
+        $permissionRole = $permissionRoleId !== '' ? $roles->firstWhere('id', $permissionRoleId) : null;
+        $assignedPermissionIds = $permissionRoleId !== '' ? DB::table('RolePermission')->where('roleId', $permissionRoleId)->pluck('permissionId')->all() : [];
+        return view('admin.roles.index', compact('roles', 'permissions', 'editing', 'permissionRole', 'assignedPermissionIds'));
+    }
+
     public function testStripe(Request $request)
     {
         $mode = $request->input('mode') === 'live' ? 'live' : 'test';
@@ -573,16 +622,15 @@ class AdminModuleController
         abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
         $definition = self::MODULES[$module];
         if ($module === 'admin-users') {
-            $data = $request->validate(['email' => ['required', 'email', 'max:191'], 'name' => ['nullable', 'string', 'max:191'], 'phone' => ['nullable', 'string', 'max:191'], 'password' => ['required', 'string', 'min:8', 'max:255'], 'roleName' => ['nullable', 'in:ADMIN,SUPER_ADMIN,admin,super_admin']]);
-            $roleName = strtoupper((string) ($data['roleName'] ?? 'ADMIN'));
-            $role = DB::table('Role')->where('name', $roleName)->first();
-            abort_unless($role, 422, "Role {$roleName} is not configured");
+            $data = $request->validate(['email' => ['required', 'email', 'max:191', 'unique:User,email'], 'name' => ['required', 'string', 'max:191'], 'phone' => ['nullable', 'string', 'max:191'], 'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'], 'roleId' => ['required', 'string', 'exists:Role,id']]);
+            $role = DB::table('Role')->where('id', $data['roleId'])->first();
+            $this->ensureRoleAssignmentAllowed($role);
             $adminId = (string) Str::uuid();
             DB::transaction(function () use ($data, $role, $adminId): void {
                 DB::table('User')->insert(['id' => $adminId, 'email' => strtolower($data['email']), 'name' => $data['name'] ?? null, 'phone' => $data['phone'] ?? null, 'passwordHash' => password_hash($data['password'], PASSWORD_BCRYPT), 'emailVerifiedAt' => now(), 'createdAt' => now(), 'updatedAt' => now()]);
                 DB::table('UserRole')->insert(['userId' => $adminId, 'roleId' => $role->id]);
             });
-            $this->audit('CREATE', 'User', $adminId, 'admin-users', ['role' => $roleName]);
+            $this->audit('CREATE', 'User', $adminId, 'admin-users', ['roleId' => $role->id]);
             return redirect()->route('admin.module', $module)->with('status', 'Administrator created.');
         }
         $payload = $this->validatedPayload($request, $module, $definition['table']);
@@ -617,19 +665,20 @@ class AdminModuleController
         abort_unless($record->exists(), 404);
         $payload = $this->validatedPayload($request, $module, $definition['table'], true);
         if ($module === 'admin-users') {
-            $roleName = $request->filled('roleName') ? strtoupper((string) $request->input('roleName')) : null;
-            abort_unless($roleName === null || in_array($roleName, ['ADMIN', 'SUPER_ADMIN'], true), 422, 'Administrator role is invalid');
-            if ($roleName !== null) {
-                $isSuper = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->where('role.name', 'SUPER_ADMIN')->exists();
-                if ($isSuper && $roleName === 'ADMIN' && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('role.name', 'SUPER_ADMIN')->count() <= 1) abort(422, 'The last super administrator cannot be demoted');
-                $role = DB::table('Role')->where('name', $roleName)->first();
-                abort_unless($role, 422, "Role {$roleName} is not configured");
+            $roleId = $request->input('roleId');
+            if ($roleId !== null && $roleId !== '') {
+                $role = DB::table('Role')->where('id', $roleId)->first();
+                $this->ensureRoleAssignmentAllowed($role);
+                $isSuper = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->whereRaw('UPPER(role.name) = ?', ['SUPER_ADMIN'])->exists();
+                if ($isSuper && strtoupper((string) $role->name) !== 'SUPER_ADMIN' && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->whereRaw('UPPER(role.name) = ?', ['SUPER_ADMIN'])->count() <= 1) {
+                    throw ValidationException::withMessages(['roleId' => 'The last super administrator cannot be demoted.']);
+                }
                 DB::transaction(function () use ($id, $role): void {
                     DB::table('UserRole')->where('userId', $id)->delete();
                     DB::table('UserRole')->insert(['userId' => $id, 'roleId' => $role->id]);
                 });
             }
-            unset($payload['roleName']);
+            unset($payload['roleId']);
         }
         if ($definition['table'] === 'GlobalSetting') {
             if (isset($payload['key']) && $payload['key'] !== $id) {
@@ -658,8 +707,10 @@ class AdminModuleController
         abort_unless($query->exists(), 404);
         if ($module === 'admin-users') {
             $roles = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $id)->pluck('role.name')->map(fn ($name): string => strtoupper((string) $name));
-            abort_unless($roles->intersect(['ADMIN', 'SUPER_ADMIN'])->isNotEmpty(), 404, 'Administrator not found');
-            if ($roles->contains('SUPER_ADMIN') && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('role.name', 'SUPER_ADMIN')->count() <= 1) abort(422, 'The last super administrator cannot be deleted');
+            abort_unless($roles->contains(fn ($name) => in_array($name, ['ADMIN', 'SUPER_ADMIN'], true)), 404, 'Administrator not found');
+            if ($roles->contains('SUPER_ADMIN') && DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->whereRaw('UPPER(role.name) = ?', ['SUPER_ADMIN'])->count() <= 1) {
+                throw ValidationException::withMessages(['admin' => 'The last super administrator cannot be deleted.']);
+            }
             DB::transaction(function () use ($id): void {
                 DB::table('UserRole')->where('userId', $id)->delete();
                 DB::table('personal_access_tokens')->where('tokenable_type', \App\Models\User::class)->where('tokenable_id', $id)->delete();
@@ -797,8 +848,14 @@ class AdminModuleController
             $rules['countryId'][] = 'exists:Country,id';
         }
         if ($module === 'popup-templates') $rules['configuration'][] = 'json';
-        if (in_array($module, ['users', 'admin-users'], true)) $rules['email'] = ['required', 'email', 'max:191'];
-        if (in_array($module, ['users', 'admin-users'], true)) $rules['password'] = [$updating ? 'nullable' : 'required', 'string', 'min:8', 'max:255'];
+        if ($module === 'users') $rules['email'] = ['required', 'email', 'max:191'];
+        if ($module === 'users') $rules['password'] = [$updating ? 'nullable' : 'required', 'string', 'min:8', 'max:255', 'confirmed'];
+        if ($module === 'admin-users') {
+            $rules['email'] = ['required', 'email', 'max:191', $updating ? 'nullable' : 'unique:User,email'];
+            $rules['name'] = ['required', 'string', 'max:191'];
+            $rules['password'] = [$updating ? 'nullable' : 'required', 'string', 'min:8', 'max:255', 'confirmed'];
+            $rules['roleId'] = [$updating ? 'nullable' : 'required', 'string', 'exists:Role,id'];
+        }
         $data = $request->validate($rules);
         $columns = Schema::getColumnListing($table);
         $payload = [];
@@ -907,10 +964,19 @@ class AdminModuleController
                     ->from('UserRole as admin_link')
                     ->join('Role as admin_role', 'admin_role.id', '=', 'admin_link.roleId')
                     ->whereColumn('admin_link.userId', 'User.id')
-                    ->whereIn('admin_role.name', ['ADMIN', 'SUPER_ADMIN']);
+                    ->whereIn(DB::raw('UPPER(admin_role.name)'), ['ADMIN', 'SUPER_ADMIN']);
             });
         }
         return $query;
+    }
+
+    private function ensureRoleAssignmentAllowed(?object $role): void
+    {
+        if (! $role) throw ValidationException::withMessages(['roleId' => 'Select a valid administrator role.']);
+        if (strtoupper((string) $role->name) !== 'SUPER_ADMIN') return;
+        $currentId = (string) auth()->id();
+        $allowed = DB::table('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->where('link.userId', $currentId)->whereRaw('UPPER(role.name) = ?', ['SUPER_ADMIN'])->exists();
+        if (! $allowed) throw ValidationException::withMessages(['roleId' => 'Only a super administrator can assign the super administrator role.']);
     }
 
     private function diagnostics(): array

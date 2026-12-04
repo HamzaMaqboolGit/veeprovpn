@@ -42,8 +42,11 @@
 </div>
 @if(session('status') || $errors->any())
 <div class="vp-toast-stack" aria-live="polite">
-    @if(session('status'))<div class="vp-toast vp-toast-success" role="status"><span class="vp-toast-mark">✓</span><div><strong>Changes saved</strong><p>{{ session('status') }}</p></div><button type="button" data-toast-close aria-label="Dismiss notification">×</button><i></i></div>@endif
-    @if($errors->any())<div class="vp-toast vp-toast-error" role="alert"><span class="vp-toast-mark">!</span><div><strong>Action could not be completed</strong><p>{{ $errors->first() }}</p></div><button type="button" data-toast-close aria-label="Dismiss notification">×</button><i></i></div>@endif
+    <div class="vp-toast {{ $errors->any() ? 'vp-toast-error' : 'vp-toast-success' }}" role="{{ $errors->any() ? 'alert' : 'status' }}" data-toast>
+        <span class="vp-toast-mark" aria-hidden="true">{{ $errors->any() ? '!' : '✓' }}</span>
+        <div class="vp-toast-copy"><strong>{{ $errors->any() ? 'Action could not be completed' : 'Changes saved' }}</strong><p>{{ $errors->any() ? $errors->first() : session('status') }}</p></div>
+        <button type="button" data-toast-close aria-label="Dismiss notification">×</button><i aria-hidden="true"></i>
+    </div>
 </div>
 @endif
 <script>

@@ -28,6 +28,15 @@
                         <input type="password" name="{{ $field }}" value="" autocomplete="new-password" {{ $editing ? '' : 'required' }}>
                     @elseif(in_array($field, ['description', 'body', 'htmlContent', 'textContent', 'value', 'tokens', 'packageIds', 'serverIds', 'billingCycles'], true))
                         <textarea name="{{ $field }}" rows="3" {{ !$editing && in_array($field, ['value'], true) ? 'required' : '' }}>{{ $isSecret ? '' : $fieldValue }}</textarea>
+                    @elseif(in_array($field, ['countryId', 'regionId', 'locationId', 'packageId'], true))
+                        @php($options = $field === 'countryId' ? $countries : ($field === 'regionId' ? $regions : ($field === 'locationId' ? $locations : $packages)))
+                        <select name="{{ $field }}"><option value="">Select {{ \Illuminate\Support\Str::headline($field) }}</option>@foreach($options as $option)<option value="{{ $option->id }}" @selected((string)$fieldValue === (string)$option->id)>{{ $option->name }}@if(isset($option->city)) · {{ $option->city }}@endif</option>@endforeach</select>
+                    @elseif(in_array($field, ['packageIds', 'serverIds'], true))
+                        @php($options = $field === 'packageIds' ? $packages : $servers)
+                        @php($selectedIds = is_array($fieldValue) ? $fieldValue : array_filter(array_map('trim', preg_split('/[,\s]+/', (string)$fieldValue) ?: [])))
+                        <select name="{{ $field }}[]" multiple size="4" aria-label="{{ Illuminate\Support\Str::headline($field) }}">@foreach($options as $option)<option value="{{ $option->id }}" @selected(in_array((string)$option->id, array_map('strval', $selectedIds), true))>{{ $option->name }}@if(isset($option->identifier)) · {{ $option->identifier }}@endif</option>@endforeach</select>
+                    @elseif($field === 'protocol')
+                        <select name="protocol"><option value="">Select protocol</option>@foreach(['http','https','socks5','wireguard'] as $protocol)<option value="{{ $protocol }}" @selected((string)$fieldValue === $protocol)>{{ strtoupper($protocol) }}</option>@endforeach</select>
                     @elseif(in_array($field, ['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'unlimitedBandwidth', 'popular', 'published', 'bannerEnabled', 'autoPopupEnabled'], true))
                         <x-admin.toggle name="{{ $field }}" :checked="filter_var($fieldValue, FILTER_VALIDATE_BOOLEAN)" />
                     @elseif(in_array($field, ['startsAt', 'endsAt', 'expiresAt', 'scheduledAt'], true))
