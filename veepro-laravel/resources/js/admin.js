@@ -47,6 +47,16 @@ function initAdmin() {
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape') document.querySelectorAll('details[open]').forEach((detail) => detail.removeAttribute('open')); });
     document.querySelectorAll('[data-toast-close]').forEach((button) => button.addEventListener('click', () => button.closest('.vp-toast')?.remove()));
     document.querySelectorAll('.vp-toast').forEach((toast) => { let timer = window.setTimeout(() => toast.remove(), 5000); toast.addEventListener('mouseenter', () => window.clearTimeout(timer)); toast.addEventListener('mouseleave', () => { timer = window.setTimeout(() => toast.remove(), 2500); }); });
+    document.querySelectorAll('[data-settings]').forEach((root) => {
+        const buttons = [...root.querySelectorAll('[data-settings-tab]')];
+        const sections = [...root.querySelectorAll('[data-settings-section]')];
+        const activate = (key) => {
+            buttons.forEach((button) => { const active = button.dataset.settingsTab === key; button.classList.toggle('is-active', active); button.setAttribute('aria-selected', active ? 'true' : 'false'); });
+            sections.forEach((section) => { section.hidden = section.dataset.settingsSection !== key; });
+        };
+        buttons.forEach((button) => button.addEventListener('click', () => activate(button.dataset.settingsTab)));
+        activate(buttons.find((button) => button.classList.contains('is-active'))?.dataset.settingsTab || buttons[0]?.dataset.settingsTab);
+    });
 }
 
 if (!prefersReducedMotion) document.documentElement.classList.add('vp-motion');

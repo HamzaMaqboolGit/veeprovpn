@@ -1,6 +1,6 @@
 {
   "resources/css/app.css": {
-    "file": "assets/app-CM2oxkQB.css",
+    "file": "assets/app-BK8gYm99.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -18,7 +18,7 @@
     ]
   },
   "resources/css/veepro-shell.css": {
-    "file": "assets/veepro-shell-CY2g5z76.css",
+    "file": "assets/veepro-shell-CS7Plhqa.css",
     "src": "resources/css/veepro-shell.css",
     "isEntry": true,
     "name": "veepro-shell",
@@ -36,7 +36,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-D3I0ABaq.js",
+    "file": "assets/app-DYgxsaBO.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

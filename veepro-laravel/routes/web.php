@@ -37,6 +37,9 @@ Route::middleware([VeeproDatabaseAvailable::class, 'auth', 'admin'])->prefix('ad
     Route::get('/', AdminDashboardController::class)->name('dashboard');
     Route::get('/module/users', [AdminModuleController::class, 'users'])->name('module.users');
     Route::get('/module/usage-analytics/export', [AdminModuleController::class, 'usageExport'])->name('module.usage-export');
+    Route::post('/module/general-settings/save', [AdminModuleController::class, 'saveGeneralSettings'])->name('module.general-settings.save');
+    Route::post('/module/appearance/save', [AdminModuleController::class, 'saveAppearanceSettings'])->name('module.appearance.save');
+    Route::post('/module/email-smtp/save', [AdminModuleController::class, 'saveSmtpSettings'])->name('module.smtp-save');
     Route::get('/module/{module}', [AdminModuleController::class, 'show'])->name('module');
     Route::post('/module/integrations/stripe-test', [AdminModuleController::class, 'testStripe'])->name('module.stripe-test');
     Route::post('/module/backups-restore/create', [AdminModuleController::class, 'createBackup'])->name('module.backup-create');

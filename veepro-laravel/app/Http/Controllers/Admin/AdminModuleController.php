@@ -85,6 +85,18 @@ class AdminModuleController
         if ($module === 'usage-analytics') {
             return $this->usageAnalytics($request);
         }
+        if ($module === 'general-settings') {
+            return $this->generalSettings();
+        }
+        if ($module === 'appearance') {
+            return $this->appearanceSettings();
+        }
+        if ($module === 'email-smtp') {
+            return $this->emailSmtpSettings();
+        }
+        if ($module === 'integrations') {
+            return $this->integrationSettings();
+        }
         if ($module === 'users') {
             return $this->showUsers($request);
         }
@@ -184,6 +196,72 @@ class AdminModuleController
     public function users(Request $request)
     {
         return $this->showUsers($request);
+    }
+
+    private function generalSettings()
+    {
+        $keys = ['applicationName', 'websiteUrl', 'chromeWebStoreUrl', 'supportEmail', 'supportUrl', 'guestAccessEnabled', 'guestSessionDurationDays', 'guestPackageSlug', 'defaultCurrency', 'timezone', 'registrationEnabled', 'emailVerificationRequired', 'contactInformation', 'facebookUrl', 'twitterUrl', 'privacyUrl', 'termsUrl'];
+        $values = DB::table('GlobalSetting')->whereIn('key', $keys)->pluck('value', 'key')->map(fn ($value) => json_decode((string) $value, true) ?? $value)->all();
+        $packages = DB::table('Package')->where('active', true)->orderBy('displayOrder')->get(['slug', 'name']);
+        return view('admin.settings.general', compact('values', 'packages'));
+    }
+
+    public function saveGeneralSettings(Request $request)
+    {
+        $data = $request->validate([
+            'applicationName' => ['required', 'string', 'max:191'], 'websiteUrl' => ['nullable', 'url', 'max:500'], 'chromeWebStoreUrl' => ['nullable', 'url', 'max:500'], 'supportEmail' => ['nullable', 'email', 'max:191'], 'supportUrl' => ['nullable', 'url', 'max:500'], 'guestAccessEnabled' => ['boolean'], 'guestSessionDurationDays' => ['required', 'integer', 'min:1', 'max:365'], 'guestPackageSlug' => ['required', 'string', 'exists:Package,slug'], 'defaultCurrency' => ['required', 'string', 'size:3'], 'timezone' => ['required', 'timezone'], 'registrationEnabled' => ['boolean'], 'emailVerificationRequired' => ['boolean'], 'contactInformation' => ['nullable', 'string', 'max:2000'], 'facebookUrl' => ['nullable', 'url', 'max:500'], 'twitterUrl' => ['nullable', 'url', 'max:500'], 'privacyUrl' => ['nullable', 'url', 'max:500'], 'termsUrl' => ['nullable', 'url', 'max:500'],
+        ]);
+        foreach ($data as $key => $value) DB::table('GlobalSetting')->updateOrInsert(['key' => $key], ['value' => json_encode($value, JSON_UNESCAPED_SLASHES), 'updatedAt' => now()]);
+        $this->audit('UPDATE', 'GlobalSetting', 'general-settings', 'general-settings', ['fields' => array_keys($data)]);
+        return redirect()->route('admin.module', 'general-settings')->with('status', 'General settings saved.');
+    }
+
+    private function appearanceSettings()
+    {
+        $record = DB::table('AppearanceSetting')->orderByDesc('updatedAt')->first();
+        $tokens = $record ? (json_decode((string) $record->tokens, true) ?: []) : [];
+        return view('admin.settings.appearance', ['record' => $record, 'tokens' => $tokens]);
+    }
+
+    private function emailSmtpSettings()
+    {
+        $keys = ['smtpHost', 'smtpPort', 'smtpUsername', 'smtpEncryption', 'smtpSenderEmail', 'smtpSenderName', 'connectionTimeout'];
+        $values = DB::table('GlobalSetting')->whereIn('key', $keys)->pluck('value', 'key')->map(fn ($value) => json_decode((string) $value, true) ?? $value)->all();
+        return view('admin.settings.smtp', compact('values'));
+    }
+
+    private function integrationSettings()
+    {
+        return view('admin.settings.integrations', [
+            'testConfigured' => (bool) config('services.stripe.secret'),
+            'liveConfigured' => (bool) env('STRIPE_LIVE_SECRET_KEY'),
+            'webhookConfigured' => (bool) config('services.stripe.webhook_secret'),
+        ]);
+    }
+
+    public function saveSmtpSettings(Request $request)
+    {
+        $data = $request->validate([
+            'smtpHost' => ['required', 'string', 'max:255'], 'smtpPort' => ['required', 'integer', 'between:1,65535'],
+            'smtpUsername' => ['nullable', 'string', 'max:255'], 'smtpEncryption' => ['nullable', 'in:tls,ssl,null'],
+            'smtpSenderEmail' => ['required', 'email', 'max:255'], 'smtpSenderName' => ['required', 'string', 'max:255'],
+            'connectionTimeout' => ['required', 'integer', 'between:1,120'], 'smtpPassword' => ['nullable', 'string', 'max:500'],
+        ]);
+        foreach ($data as $key => $value) {
+            if ($key === 'smtpPassword' && $value === null) continue;
+            DB::table('GlobalSetting')->updateOrInsert(['key' => $key], ['value' => json_encode($value), 'updatedAt' => now()]);
+        }
+        $this->audit('update', 'GlobalSetting', 'smtp', ['keys' => array_values(array_diff(array_keys($data), ['smtpPassword']))]);
+        return redirect()->route('admin.module', 'email-smtp')->with('status', 'SMTP settings saved.');
+    }
+
+    public function saveAppearanceSettings(Request $request)
+    {
+        $data = $request->validate(['theme' => ['required', 'in:light,dark,system'], 'primary' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'secondary' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'background' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'sidebar' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'text' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'success' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'warning' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'error' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'], 'radius' => ['required', 'in:small,medium,large,rounded'], 'published' => ['boolean']]);
+        $id = (string) ($request->input('id') ?: Str::uuid());
+        DB::table('AppearanceSetting')->updateOrInsert(['id' => $id], ['name' => 'default', 'tokens' => json_encode($data, JSON_UNESCAPED_SLASHES), 'published' => $request->boolean('published'), 'updatedAt' => now()]);
+        $this->audit('UPDATE', 'AppearanceSetting', $id, 'appearance', ['fields' => array_keys($data)]);
+        return redirect()->route('admin.module', 'appearance')->with('status', 'Appearance settings saved.');
     }
 
     public function usageExport(Request $request)
