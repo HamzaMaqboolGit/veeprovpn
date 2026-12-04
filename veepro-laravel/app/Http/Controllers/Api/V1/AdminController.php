@@ -317,6 +317,8 @@ class AdminController
             });
             return response()->json([...((array) $user), 'role' => $role->name], 201);
         }
+        if ($resource === 'campaigns') $this->validateCampaignPayload($request);
+        if ($resource === 'popup-templates') $this->validatePopupTemplatePayload($request);
         $required = [
             'features' => ['key', 'name'],
             'notifications' => ['title', 'body'],
@@ -362,6 +364,8 @@ class AdminController
     {
         abort_unless(isset(self::TABLES[$resource], self::FIELDS[$resource]), 404); abort_unless(DB::table(self::TABLES[$resource])->where('id', $id)->exists(), 404);
         if ($resource === 'coupons') return $this->updateCoupon($request, $id);
+        if ($resource === 'campaigns') $this->validateCampaignPayload($request);
+        if ($resource === 'popup-templates') $this->validatePopupTemplatePayload($request);
         if ($resource === 'roles') {
             $role = DB::table('Role')->where('id', $id)->first();
             abort_unless($role, 404);
@@ -544,6 +548,49 @@ class AdminController
     private function isSecretSetting(string $key): bool
     {
         return (bool) preg_match('/secret|password|credential|token|apikey|privatekey/i', $key);
+    }
+
+    private function validateCampaignPayload(Request $request): void
+    {
+        $start = $request->input('startsAt');
+        try {
+            $startsAt = now()->parse((string) $start);
+        } catch (\Throwable) {
+            abort(422, 'Campaign start date is invalid');
+        }
+        if ($request->filled('endsAt')) {
+            try {
+                $endsAt = now()->parse((string) $request->input('endsAt'));
+            } catch (\Throwable) {
+                abort(422, 'Campaign end date is invalid');
+            }
+            abort_if($endsAt->lte($startsAt), 422, 'Campaign end date must be after the start date');
+        }
+        foreach (['lightBackgroundColor', 'darkBackgroundColor', 'lightTextColor', 'darkTextColor'] as $field) {
+            if ($request->filled($field) && ! preg_match('/^#[0-9a-f]{6}$/i', trim((string) $request->input($field)))) {
+                abort(422, 'Campaign colors must be six-digit hex values');
+            }
+        }
+        if ($request->filled('imageUrl') && strlen((string) $request->input('imageUrl')) > 8_000_000) {
+            abort(422, 'Campaign image is too large');
+        }
+    }
+
+    private function validatePopupTemplatePayload(Request $request): void
+    {
+        $configuration = $request->input('configuration');
+        if (is_string($configuration)) {
+            $configuration = json_decode($configuration, true);
+        }
+        if (! is_array($configuration) || array_is_list($configuration)) abort(422, 'Popup template configuration must be an object');
+        if (strlen((string) json_encode($configuration)) > 250_000) abort(422, 'Popup template configuration is too large');
+        if (array_key_exists('benefits', $configuration)) {
+            abort_unless(is_array($configuration['benefits']) && collect($configuration['benefits'])->every(fn ($item): bool => is_string($item) && strlen($item) <= 180), 422, 'Popup benefits must be a list of short text values');
+        }
+        foreach (['lightBackground', 'darkBackground', 'lightText', 'darkText', 'buttonBackground', 'buttonText'] as $key) {
+            $value = $configuration[$key] ?? null;
+            if (is_string($value) && $value !== '' && ! preg_match('/^(#[0-9a-f]{6}|linear-gradient\([^;]{1,300}\))$/i', $value)) abort(422, 'Popup colors must be hex values or CSS linear gradients');
+        }
     }
 
     private function encryptCredential(string $value): string

@@ -204,4 +204,14 @@ class VeeproApiContractTest extends TestCase
         $this->assertStringContainsString("\$row->_count = (object) ['campaigns'", $controller);
         $this->assertStringContainsString("DB::table('Coupon')->orderByDesc('createdAt')", $controller);
     }
+
+    public function test_campaign_and_popup_writes_have_legacy_validation_guards(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Api/V1/AdminController.php'));
+
+        $this->assertStringContainsString('validateCampaignPayload($request)', $controller);
+        $this->assertStringContainsString('validatePopupTemplatePayload($request)', $controller);
+        $this->assertStringContainsString('Campaign colors must be six-digit hex values', $controller);
+        $this->assertStringContainsString('Popup template configuration must be an object', $controller);
+    }
 }
