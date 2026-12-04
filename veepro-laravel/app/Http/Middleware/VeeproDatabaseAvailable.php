@@ -21,7 +21,11 @@ class VeeproDatabaseAvailable
                 throw $exception;
             }
 
-            return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json(['status' => 'unavailable', 'dependency' => 'database'], 503);
+            }
+
+            return response('Database unavailable', 503, ['Content-Type' => 'text/plain; charset=UTF-8']);
         }
     }
 

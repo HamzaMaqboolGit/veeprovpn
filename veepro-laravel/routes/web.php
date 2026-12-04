@@ -8,6 +8,7 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminModuleController;
+use App\Http\Middleware\VeeproDatabaseAvailable;
 
 Route::get('/', function () {
     $storeUrl = null;
@@ -31,8 +32,8 @@ Route::get('/', function () {
 ]);
 
 Route::get('/admin/login', [AdminAuthController::class, 'showLogin'])->name('admin.login');
-Route::post('/admin/login', [AdminAuthController::class, 'login'])->middleware('throttle:admin-login')->name('admin.login.submit');
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+Route::post('/admin/login', [AdminAuthController::class, 'login'])->middleware([VeeproDatabaseAvailable::class, 'throttle:admin-login'])->name('admin.login.submit');
+Route::middleware([VeeproDatabaseAvailable::class, 'auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', AdminDashboardController::class)->name('dashboard');
     Route::get('/module/{module}', [AdminModuleController::class, 'show'])->name('module');
     Route::post('/module/integrations/stripe-test', [AdminModuleController::class, 'testStripe'])->name('module.stripe-test');

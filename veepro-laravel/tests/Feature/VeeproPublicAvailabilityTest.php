@@ -39,4 +39,12 @@ class VeeproPublicAvailabilityTest extends TestCase
         $this->assertStringContainsString("Route::middleware([VeeproDatabaseAvailable::class, 'throttle:api'])", $routes);
         $this->assertStringNotContainsString("Route::prefix('v1')->middleware('throttle:api')", $routes);
     }
+
+    public function test_blade_admin_routes_guard_database_before_sessions_and_auth(): void
+    {
+        $routes = file_get_contents(base_path('routes/web.php'));
+
+        $this->assertStringContainsString("middleware([VeeproDatabaseAvailable::class, 'throttle:admin-login'])", $routes);
+        $this->assertStringContainsString("middleware([VeeproDatabaseAvailable::class, 'auth', 'admin'])", $routes);
+    }
 }
