@@ -25,8 +25,9 @@ Route::get('/v1/health/database', function () {
     }
 });
 
-Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
-    Route::middleware(VeeproDatabaseAvailable::class)->group(function (): void {
+Route::prefix('v1')->group(function (): void {
+    // Check MySQL before the database-backed API throttle can touch the cache.
+    Route::middleware([VeeproDatabaseAvailable::class, 'throttle:api'])->group(function (): void {
         Route::post('/auth/register', [AuthController::class, 'register']);
         Route::post('/auth/login', [AuthController::class, 'login']);
         Route::post('/auth/guest', [AuthController::class, 'guest']);

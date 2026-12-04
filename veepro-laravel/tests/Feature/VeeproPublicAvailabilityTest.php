@@ -32,4 +32,11 @@ class VeeproPublicAvailabilityTest extends TestCase
             $response->assertJson(['status' => 'ok']);
         }
     }
+
+    public function test_database_guard_precedes_the_database_backed_api_throttle(): void
+    {
+        $routes = file_get_contents(base_path('routes/api.php'));
+        $this->assertStringContainsString("Route::middleware([VeeproDatabaseAvailable::class, 'throttle:api'])", $routes);
+        $this->assertStringNotContainsString("Route::prefix('v1')->middleware('throttle:api')", $routes);
+    }
 }
