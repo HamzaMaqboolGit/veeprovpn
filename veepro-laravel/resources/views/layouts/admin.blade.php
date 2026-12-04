@@ -48,6 +48,7 @@
 @endif
 <script>
 (() => {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     const shell = document.querySelector('.vp-shell, .admin-shell');
     const toggle = document.querySelector('[data-theme-toggle]');
     if (!shell || !toggle) return;
@@ -67,6 +68,17 @@
     });
     const menuToggle = document.querySelector('[data-menu-toggle]');
     menuToggle?.addEventListener('click', () => shell.classList.toggle('sidebar-open'));
+    const sidebarNav = document.querySelector('.vp-sidebar-nav');
+    const sidebarScrollKey = 'veepro-admin-sidebar-scroll';
+    if (sidebarNav) {
+        const savedScroll = Number.parseInt(window.sessionStorage.getItem(sidebarScrollKey) || '0', 10);
+        if (Number.isFinite(savedScroll)) sidebarNav.scrollTop = savedScroll;
+        sidebarNav.querySelectorAll('a.vp-nav-link').forEach((link) => link.addEventListener('click', () => {
+            window.sessionStorage.setItem(sidebarScrollKey, String(sidebarNav.scrollTop));
+        }));
+        sidebarNav.addEventListener('scroll', () => window.sessionStorage.setItem(sidebarScrollKey, String(sidebarNav.scrollTop)), { passive: true });
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     document.addEventListener('click', (event) => {
         if (shell.classList.contains('sidebar-open') && !event.target.closest('.vp-sidebar') && !event.target.closest('[data-menu-toggle]')) shell.classList.remove('sidebar-open');
     });
