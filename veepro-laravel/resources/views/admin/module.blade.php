@@ -24,7 +24,7 @@
                         <input type="password" name="{{ $field }}" value="" autocomplete="new-password" {{ $editing ? '' : 'required' }}>
                     @elseif(in_array($field, ['description', 'body', 'htmlContent', 'textContent', 'value', 'tokens'], true))
                         <textarea name="{{ $field }}" rows="3" {{ !$editing && in_array($field, ['value'], true) ? 'required' : '' }}>{{ $isSecret ? '' : $fieldValue }}</textarea>
-                    @elseif(in_array($field, ['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'unlimitedBandwidth', 'popular', 'published'], true))
+                    @elseif(in_array($field, ['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'unlimitedBandwidth', 'popular', 'published', 'bannerEnabled', 'autoPopupEnabled'], true))
                         <input type="hidden" name="{{ $field }}" value="0"><input type="checkbox" name="{{ $field }}" value="1" @checked(filter_var($fieldValue, FILTER_VALIDATE_BOOLEAN))>
                     @else
                         <input type="text" name="{{ $field }}" value="{{ $isSecret ? '' : $fieldValue }}" {{ in_array($field, ['email', 'name', 'key'], true) && !$editing ? 'required' : '' }}>

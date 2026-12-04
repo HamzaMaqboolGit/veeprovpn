@@ -72,4 +72,11 @@ class VeeproAdminModulesTest extends TestCase
         $this->assertStringContainsString('class="admin-card toolbar-actions package-actions"', $view);
         $this->assertStringNotContainsString('        @if($editing && $module === \'packages\')\n            <div class="toolbar-actions"><form', $view);
     }
+
+    public function test_campaign_boolean_fields_render_as_real_checkboxes(): void
+    {
+        $view = file_get_contents(base_path('resources/views/admin/module.blade.php'));
+
+        $this->assertStringContainsString("'bannerEnabled', 'autoPopupEnabled'", $view);
+    }
 }
