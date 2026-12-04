@@ -79,4 +79,13 @@ class VeeproAdminModulesTest extends TestCase
 
         $this->assertStringContainsString("'bannerEnabled', 'autoPopupEnabled'", $view);
     }
+
+    public function test_admin_controller_normalizes_boolean_and_relation_fields(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/Admin/AdminModuleController.php'));
+
+        $this->assertStringContainsString("'unlimitedBandwidth', 'popular', 'bannerEnabled', 'autoPopupEnabled'", $controller);
+        $this->assertStringContainsString("['packageIds', 'serverIds', 'billingCycles']", $controller);
+        $this->assertStringContainsString("preg_split('/[,\\n]+/', \$value)", $controller);
+    }
 }

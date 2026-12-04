@@ -564,7 +564,7 @@ class AdminModuleController
         foreach (['port', 'capacity', 'displayOrder', 'monthlyPrice', 'yearlyPrice', 'bandwidthBytes', 'deviceLimit', 'discountValue', 'maxRedemptions', 'maxPerCustomer', 'cooldownMinutes', 'priority'] as $field) {
             if (isset($rules[$field])) $rules[$field][] = 'numeric';
         }
-        foreach (['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'published'] as $field) {
+        foreach (['enabled', 'active', 'maintenance', 'dismissible', 'countdownEnabled', 'firstTimeOnly', 'published', 'unlimitedBandwidth', 'popular', 'bannerEnabled', 'autoPopupEnabled'] as $field) {
             if (isset($rules[$field])) $rules[$field][] = 'boolean';
         }
         foreach (['email', 'customerEmail'] as $field) {
@@ -592,6 +592,9 @@ class AdminModuleController
                 continue;
             }
             $value = $data[$field];
+            if (in_array($field, ['packageIds', 'serverIds', 'billingCycles'], true) && is_string($value)) {
+                $value = array_values(array_filter(array_map('trim', preg_split('/[,\n]+/', $value) ?: []), static fn (string $item): bool => $item !== ''));
+            }
             if (is_array($value)) $value = json_encode($value, JSON_UNESCAPED_SLASHES);
             if ($module === 'integrations' || $module === 'general-settings' || $module === 'appearance' || $module === 'vpn-settings' || $module === 'email-smtp') {
                 if ($field === 'value' && preg_match('/secret|password|token|credential|apikey|privatekey/i', (string) ($data['key'] ?? ''))) {
