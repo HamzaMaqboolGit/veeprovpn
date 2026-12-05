@@ -636,7 +636,15 @@ function administratorRole(record: {
       : "";
 }
 
-function Fields({ data, setData }: { data: any; setData: (v: any) => void }) {
+function Fields({
+  data,
+  setData,
+  onError,
+}: {
+  data: any;
+  setData: (v: any) => void;
+  onError?: (message: string) => void;
+}) {
   const labels: Record<string, string> = {
     applicationName: "Application name",
     extensionManifestName: "Manifest name",
@@ -776,7 +784,7 @@ function Fields({ data, setData }: { data: any; setData: (v: any) => void }) {
                       const file = e.target.files?.[0];
                       if (!file) return;
                       if (file.size > 5 * 1024 * 1024) {
-                        setSaveError("Image must be 5 MB or smaller");
+                        onError?.("Image must be 5 MB or smaller");
                         return;
                       }
                       const reader = new FileReader();
@@ -1691,7 +1699,7 @@ function Crud({
           }}
         >
           <form onSubmit={save} aria-busy={savingRecord}>
-            <Fields data={form} setData={setForm} />
+            <Fields data={form} setData={setForm} onError={setSaveError} />
             {saveError && (
               <p role="alert" className="danger-text">
                 {saveError}
