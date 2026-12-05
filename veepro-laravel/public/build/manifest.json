@@ -1,11 +1,20 @@
 {
   "resources/css/app.css": {
-    "file": "assets/app-CjBJmkP1.css",
+    "file": "assets/app-B3i5noG0.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
     "names": [
       "app.css"
+    ]
+  },
+  "resources/css/landing-theme.css": {
+    "file": "assets/landing-theme-pZSyMV3E.css",
+    "src": "resources/css/landing-theme.css",
+    "isEntry": true,
+    "name": "landing-theme",
+    "names": [
+      "landing-theme.css"
     ]
   },
   "resources/css/landing.css": {
@@ -18,7 +27,7 @@
     ]
   },
   "resources/css/veepro-admin.css": {
-    "file": "assets/veepro-admin-Bowk3cQf.css",
+    "file": "assets/veepro-admin-B6b2i9Cv.css",
     "src": "resources/css/veepro-admin.css",
     "isEntry": true,
     "name": "veepro-admin",
@@ -27,7 +36,7 @@
     ]
   },
   "resources/css/veepro-shell.css": {
-    "file": "assets/veepro-shell-CiEzOJrZ.css",
+    "file": "assets/veepro-shell-DX8_OrnO.css",
     "src": "resources/css/veepro-shell.css",
     "isEntry": true,
     "name": "veepro-shell",
@@ -45,7 +54,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-BdGeeUbi.js",
+    "file": "assets/app-lo5ImJ4g.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

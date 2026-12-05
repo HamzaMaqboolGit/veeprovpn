@@ -3,14 +3,19 @@ const bootLanding = () => {
     const nav = document.querySelector('[data-landing-nav]');
     const mobileButton = document.querySelector('[data-mobile-toggle]');
     const mobileMenu = document.querySelector('[data-mobile-menu]');
-    const themeButtons = [...document.querySelectorAll('[data-landing-theme]')];
+    const themeButtons = [...document.querySelectorAll('button[data-landing-theme]')];
+    const root = document.documentElement;
     const setTheme = (theme) => {
+        root.dataset.landingTheme = theme;
         body.dataset.theme = theme;
         localStorage.setItem('veepro-landing-theme', theme);
         document.querySelectorAll('[data-light-logo]').forEach((logo) => { logo.src = theme === 'dark' ? (logo.dataset.darkLogo || logo.dataset.lightLogo) : logo.dataset.lightLogo; });
         themeButtons.forEach((button) => button.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
     };
-    setTheme(localStorage.getItem('veepro-landing-theme') || body.dataset.theme || 'light');
+    const savedTheme = localStorage.getItem('veepro-landing-theme');
+    const configuredTheme = body.dataset.theme;
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    setTheme(savedTheme || (configuredTheme === 'system' ? systemTheme : configuredTheme) || systemTheme);
     themeButtons.forEach((button) => button.addEventListener('click', () => setTheme(body.dataset.theme === 'dark' ? 'light' : 'dark')));
     mobileButton?.addEventListener('click', () => { const open = mobileMenu?.classList.toggle('is-open'); mobileButton.setAttribute('aria-expanded', open ? 'true' : 'false'); });
     mobileMenu?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => { mobileMenu.classList.remove('is-open'); mobileButton?.setAttribute('aria-expanded', 'false'); }));

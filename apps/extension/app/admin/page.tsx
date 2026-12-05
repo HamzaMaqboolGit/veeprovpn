@@ -219,6 +219,27 @@ function Confirm({
     </AnimatePresence>
   );
 }
+
+function confirmWithDialog(message: string, title = "Confirm action"): Promise<boolean> {
+  return new Promise((resolve) => {
+    const existing = document.querySelector("[data-extension-confirm]");
+    existing?.remove();
+    const backdrop = document.createElement("div");
+    backdrop.dataset.extensionConfirm = "true";
+    backdrop.className = "admin-overlay extension-confirm-overlay";
+    backdrop.innerHTML = `<section class="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="extension-confirm-title"><h3 id="extension-confirm-title"></h3><p></p><div class="confirm-actions"><button type="button" class="secondary" data-confirm-cancel>Cancel</button><button type="button" class="danger" data-confirm-ok>Continue</button></div></section>`;
+    backdrop.querySelector("h3")!.textContent = title;
+    backdrop.querySelector("p")!.textContent = message;
+    document.body.append(backdrop);
+    const finish = (value: boolean) => { backdrop.remove(); document.removeEventListener("keydown", onKeydown); resolve(value); };
+    const onKeydown = (event: KeyboardEvent) => { if (event.key === "Escape") finish(false); };
+    backdrop.querySelector("[data-confirm-cancel]")!.addEventListener("click", () => finish(false));
+    backdrop.querySelector("[data-confirm-ok]")!.addEventListener("click", () => finish(true));
+    backdrop.addEventListener("click", (event) => { if (event.target === backdrop) finish(false); });
+    document.addEventListener("keydown", onKeydown);
+    (backdrop.querySelector("[data-confirm-cancel]") as HTMLButtonElement).focus();
+  });
+}
 function Actions({
   view,
   edit,
@@ -755,7 +776,7 @@ function Fields({ data, setData }: { data: any; setData: (v: any) => void }) {
                       const file = e.target.files?.[0];
                       if (!file) return;
                       if (file.size > 5 * 1024 * 1024) {
-                        window.alert("Image must be 5 MB or smaller");
+                        setSaveError("Image must be 5 MB or smaller");
                         return;
                       }
                       const reader = new FileReader();
@@ -1127,11 +1148,7 @@ function Crud({
   const removeSelected = async () => {
     const ids = [...selectedIds];
     if (!ids.length) return;
-    if (
-      !window.confirm(
-        `Delete ${ids.length} selected ${kind} record${ids.length === 1 ? "" : "s"}?`,
-      )
-    )
+    if (!(await confirmWithDialog(`Delete ${ids.length} selected ${kind} record${ids.length === 1 ? "" : "s"}?`, "Delete selected records?")))
       return;
     let failed = 0;
     for (const id of ids) {
@@ -1193,12 +1210,7 @@ function Crud({
       const preview = previewRows
         .map((row) => row.slice(0, headersRow.length).join(" | "))
         .join("\n");
-      if (
-        !window.confirm(
-          `Import ${lines.length - 1} ${kind} record${lines.length === 2 ? "" : "s"}?\n\n` +
-            `Mapped columns: ${mapped.join(", ")}\n\nPreview (first ${previewRows.length}):\n${preview}`,
-        )
-      )
+      if (!(await confirmWithDialog(`Import ${lines.length - 1} ${kind} record${lines.length === 2 ? "" : "s"}? Mapped columns: ${mapped.join(", ")}. Preview: ${preview}`, "Confirm import")))
         return;
       let success = 0;
       let failed = 0;
@@ -2692,8 +2704,8 @@ function RolesPage() {
             <button
               className="danger"
               disabled={saving || role?.name?.toUpperCase() === "SUPER_ADMIN"}
-              onClick={() => {
-                if (window.confirm(`Delete role ${name}?`))
+              onClick={async () => {
+                if (await confirmWithDialog(`Delete role ${name}?`, "Delete role?"))
                   void operate(`/admin/roles/${selected}`, "DELETE");
               }}
             >
@@ -2847,12 +2859,8 @@ function SubscriptionsPage() {
                             </button>
                             <button
                               className="danger compact"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    "Cancel this subscription immediately?",
-                                  )
-                                )
+                              onClick={async () => {
+                                if (await confirmWithDialog("Cancel this subscription immediately?", "Cancel subscription?"))
                                   void action(row.id, "cancel", {
                                     immediately: true,
                                   });
@@ -4579,11 +4587,7 @@ function PopupTemplatesPage() {
     await load();
   };
   const remove = async (id: string) => {
-    if (
-      !window.confirm(
-        "Delete this popup template? Linked campaigns will keep working without the template.",
-      )
-    )
+    if (!(await confirmWithDialog("Delete this popup template? Linked campaigns will keep working without the template.", "Delete popup template?")))
       return;
     const response = await adminFetch(`${API}/admin/popup-templates/${id}`, {
       method: "DELETE",
@@ -5327,7 +5331,7 @@ function BackupsPage() {
     }
   };
   const remove = async (name: string) => {
-    if (!window.confirm(`Delete backup ${name}? This cannot be undone.`))
+    if (!(await confirmWithDialog(`Delete backup ${name}? This cannot be undone.`, "Delete backup?")))
       return;
     try {
       const r = await fetch(

@@ -22,6 +22,12 @@ class ConfigController
         }
         $appearance = is_array($values['appearance'] ?? null) ? $values['appearance'] : [];
         foreach ($values as $key => $value) if (str_starts_with($key, 'Appearance.')) $appearance[substr($key, 10)] = $value;
+        $appearanceRecord = DB::table('AppearanceSetting')->where('published', true)->orderByDesc('updatedAt')->first();
+        if ($appearanceRecord) {
+            $publishedTokens = json_decode((string) $appearanceRecord->tokens, true);
+            if (is_array($publishedTokens)) $appearance = array_merge($appearance, $publishedTokens);
+            $updatedAt = $appearanceRecord->updatedAt ?: $updatedAt;
+        }
         $chromeWebStoreUrl = is_string($values['chromeWebStoreUrl'] ?? null) ? trim($values['chromeWebStoreUrl']) : '';
         if ($chromeWebStoreUrl !== '' && ! in_array(strtolower((string) parse_url($chromeWebStoreUrl, PHP_URL_SCHEME)), ['http', 'https'], true)) $chromeWebStoreUrl = null;
         return response()->json([
@@ -33,6 +39,10 @@ class ConfigController
             'manifest' => ['name' => trim((string) ($values['extensionManifestName'] ?? '')) ?: 'VEEPRO VPN', 'shortName' => trim((string) ($values['extensionManifestShortName'] ?? '')) ?: 'VEEPRO', 'description' => trim((string) ($values['extensionManifestDescription'] ?? '')) ?: 'A simple and intuitive browser proxy with one-click connections, location selection and data usage tracking.'],
             'supportEmail' => is_string($values['supportEmail'] ?? null) ? $values['supportEmail'] : null,
             'supportUrl' => is_string($values['supportUrl'] ?? null) ? $values['supportUrl'] : null,
+            'tagline' => is_string($appearance['tagline'] ?? null) ? $appearance['tagline'] : (is_string($appearance['applicationTagline'] ?? null) ? $appearance['applicationTagline'] : null),
+            'lightLogoUrl' => is_string($appearance['lightLogoUrl'] ?? null) ? $appearance['lightLogoUrl'] : (is_string($appearance['logoUrl'] ?? null) ? $appearance['logoUrl'] : null),
+            'darkLogoUrl' => is_string($appearance['darkLogoUrl'] ?? null) ? $appearance['darkLogoUrl'] : (is_string($appearance['lightLogoUrl'] ?? null) ? $appearance['lightLogoUrl'] : null),
+            'brandingVersion' => $updatedAt ? (string) $updatedAt : 'default',
             'chromeWebStoreUrl' => $chromeWebStoreUrl ?: null,
             'feedbackEnabled' => ($appearance['feedbackEnabled'] ?? true) !== false && ($appearance['feedbackEnabled'] ?? true) !== 'false',
             'feedbackCycle' => $updatedAt ? (string) $updatedAt : 'default',

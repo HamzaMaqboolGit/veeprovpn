@@ -54,6 +54,27 @@ export class ConfigController {
           : typeof appearance.applicationName === "string"
             ? appearance.applicationName
             : "VEEPRO",
+      tagline:
+        typeof appearance.tagline === "string"
+          ? appearance.tagline
+          : typeof appearance.applicationTagline === "string"
+            ? appearance.applicationTagline
+            : "Secure Browser Proxy",
+      lightLogoUrl:
+        typeof appearance.lightLogoUrl === "string"
+          ? appearance.lightLogoUrl
+          : typeof appearance.logoUrl === "string"
+            ? appearance.logoUrl
+            : typeof appearance.extensionIconUrl === "string"
+              ? appearance.extensionIconUrl
+              : null,
+      darkLogoUrl:
+        typeof appearance.darkLogoUrl === "string"
+          ? appearance.darkLogoUrl
+          : typeof appearance.lightLogoUrl === "string"
+            ? appearance.lightLogoUrl
+            : null,
+      brandingVersion: settings.map((setting) => setting.updatedAt.toISOString()).sort().at(-1) ?? "default",
       apiEnvironment: process.env.NODE_ENV ?? "development",
       maintenanceMode:
         values.maintenanceMode === true || appearance.maintenanceMode === true,

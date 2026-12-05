@@ -28,39 +28,39 @@
             <div class="vp-nav-group" data-sidebar-group="overview">
                 @php($isDashboard = request()->routeIs('admin.dashboard'))
                 <button class="vp-nav-label vp-nav-group-toggle" type="button" data-sidebar-group-toggle aria-expanded="true"><span>OVERVIEW</span><span class="vp-nav-chevron">⌄</span></button>
-                <div class="vp-nav-group-items"><a class="vp-nav-link {{ $isDashboard ? 'active' : '' }}" data-nav-label="Overview Dashboard" href="{{ route('admin.dashboard') }}" @if($isDashboard) aria-current="page" @endif><x-admin.icon name="home" /><span>Overview</span></a></div>
+                <div class="vp-nav-group-items"><div class="vp-nav-group-items-inner"><a class="vp-nav-link {{ $isDashboard ? 'active' : '' }}" data-nav-label="Overview Dashboard" href="{{ route('admin.dashboard') }}" @if($isDashboard) aria-current="page" @endif><x-admin.icon name="home" /><span>Overview</span></a></div></div>
             </div>
             @foreach($navGroups as $label => $items)
                 @php($groupKey = strtolower(str_replace(' ', '-', $label)))
                 <div class="vp-nav-group" data-sidebar-group="{{ $groupKey }}">
                     <button class="vp-nav-label vp-nav-group-toggle" type="button" data-sidebar-group-toggle aria-expanded="true"><span>{{ $label }}</span><span class="vp-nav-chevron">⌄</span></button>
-                    <div class="vp-nav-group-items">
+                    <div class="vp-nav-group-items"><div class="vp-nav-group-items-inner">
                     @foreach($items as $item)
                         @php($moduleSlug = $item === 'Connection Sessions' ? 'proxy-sessions' : ($item === 'Analytics' ? 'usage-analytics' : \Illuminate\Support\Str::slug($item)))
                         @php($navIcon = match($item) { 'Users', 'Guest Accounts', 'Devices' => 'users', 'Locations', 'Countries', 'Regions' => 'globe', 'Proxy Servers', 'Server Health', 'Connection Sessions' => 'server', 'Packages', 'Feature Manager' => 'layers', 'Payments', 'Invoices', 'Refunds', 'Coupon Codes', 'Coupon Redemptions' => 'billing', 'Subscriptions' => 'calendar', 'Analytics', 'Usage Records', 'Bandwidth Usage' => 'chart', 'Notifications' => 'bell', 'Support Tickets' => 'headset', 'Appearance', 'VPN Settings', 'Integrations', 'Email & SMTP', 'Email Templates', 'General Settings' => 'settings', default => 'logs' })
                         @php($isActive = $currentModule === $moduleSlug)
                         <a class="vp-nav-link {{ $isActive ? 'active' : '' }}" data-nav-label="{{ $item }} {{ $moduleSlug }}" href="{{ route('admin.module', ['module' => $moduleSlug]) }}" @if($isActive) aria-current="page" @endif><x-admin.icon name="{{ $navIcon }}" /><span>{{ $item }}</span></a>
                     @endforeach
-                    </div>
+                    </div></div>
                 </div>
             @endforeach
             <div class="vp-sidebar-no-results" data-sidebar-no-results hidden>No matching menu items.</div>
         </nav>
     </aside>
     <main class="vp-main">
-        <header class="vp-header"><button class="vp-menu-toggle" type="button" data-menu-toggle aria-label="Open navigation"><x-admin.icon name="menu" size="20" /></button><div class="vp-global-search" role="search"><x-admin.icon name="search" /><input type="search" data-global-search placeholder="Search anything…" aria-label="Global search"><kbd>⌘ K</kbd></div><div class="vp-header-actions"><details class="vp-header-menu"><summary class="vp-header-icon" aria-label="Notifications"><x-admin.icon name="bell" /><i></i></summary><div class="vp-popover"><strong>Notifications</strong><span>No new notifications.</span></div></details><button type="button" class="vp-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch theme"><x-admin.icon name="sun" size="17" /></button><details class="vp-profile-menu"><summary class="vp-profile"><span class="vp-avatar">{{ strtoupper(substr((string) auth()->user()?->name, 0, 2) ?: 'VA') }}</span><span><strong>{{ auth()->user()?->name ?? 'VEEPRO Admin' }}</strong><small>Administrator</small></span><span class="vp-profile-chevron">⌄</span></summary><div class="vp-popover vp-profile-popover"><strong>{{ auth()->user()?->email ?? 'Administrator' }}</strong><a href="{{ route('admin.module', 'general-settings') }}">Account settings</a><a href="{{ route('admin.module', 'appearance') }}">Appearance</a><form method="post" action="{{ route('admin.logout') }}">@csrf<button type="submit">Sign out</button></form></div></details></div></header>
+        <header class="vp-header"><button class="vp-menu-toggle" type="button" data-menu-toggle aria-label="Open navigation"><x-admin.icon name="menu" size="20" /></button><div class="vp-global-search" role="search"><x-admin.icon name="search" /><input type="search" data-global-search placeholder="Search anything…" aria-label="Global search"><kbd>⌘ K</kbd></div><div class="vp-header-actions"><details class="vp-header-menu"><summary class="vp-header-icon" aria-label="Notifications"><x-admin.icon name="bell" /><i></i></summary><div class="vp-popover"><strong>Notifications</strong><span>No new notifications.</span></div></details><button type="button" class="vp-theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch theme"><x-admin.icon name="sun" size="17" /></button><div class="vp-profile-menu"><button type="button" class="vp-profile" data-profile-trigger aria-haspopup="menu" aria-expanded="false"><span class="vp-avatar">{{ strtoupper(substr((string) auth()->user()?->name, 0, 2) ?: 'VA') }}</span><span><strong>{{ auth()->user()?->name ?? 'VEEPRO Admin' }}</strong><small>Administrator</small></span><span class="vp-profile-chevron" aria-hidden="true">⌄</span></button><div class="vp-popover vp-profile-popover" data-profile-popover role="menu" hidden><strong>{{ auth()->user()?->email ?? 'Administrator' }}</strong><a role="menuitem" class="{{ request()->routeIs('admin.account-settings') ? 'is-current' : '' }}" href="{{ route('admin.account-settings') }}"><x-admin.icon name="user" size="16" />Account settings</a><a role="menuitem" class="{{ request()->routeIs('admin.module') && request()->route('module') === 'appearance' ? 'is-current' : '' }}" href="{{ route('admin.module', 'appearance') }}"><x-admin.icon name="sun" size="16" />Appearance</a><form method="post" action="{{ route('admin.logout') }}">@csrf<button type="submit" role="menuitem"><x-admin.icon name="logout" size="16" />Sign out</button></form></div></div></div></header>
         @yield('content')
     </main>
 </div>
-@if(session('status') || $errors->any())
 <div class="vp-toast-stack" aria-live="polite">
+    @if(session('status') || $errors->any())
     <div class="vp-toast {{ $errors->any() ? 'vp-toast-error' : 'vp-toast-success' }}" role="{{ $errors->any() ? 'alert' : 'status' }}" data-toast>
         <span class="vp-toast-mark" aria-hidden="true">{{ $errors->any() ? '!' : '✓' }}</span>
         <div class="vp-toast-copy"><strong>{{ $errors->any() ? 'Action could not be completed' : 'Changes saved' }}</strong><p>{{ $errors->any() ? $errors->first() : session('status') }}</p></div>
         <button type="button" data-toast-close aria-label="Dismiss notification">×</button><i aria-hidden="true"></i>
     </div>
+    @endif
 </div>
-@endif
 <script>
 (() => {
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';

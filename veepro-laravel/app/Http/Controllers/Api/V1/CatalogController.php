@@ -50,7 +50,11 @@ class CatalogController
 
     public function countries(): JsonResponse
     {
-        return response()->json(DB::table('Country')->where('enabled', true)->orderBy('name')->get(['id', 'code', 'name', 'flag']));
+        return response()->json(DB::table('Country')->where('enabled', true)->orderBy('name')->get(['id', 'code', 'name', 'flag'])->map(function ($country) {
+            $country->flag = $this->resolveCountryFlag($country->code, $country->flag);
+            $country->resolvedFlag = $country->flag;
+            return $country;
+        }));
     }
 
     public function regions(Request $request): JsonResponse
@@ -66,17 +70,34 @@ class CatalogController
         $favoriteIds = $userId === null
             ? []
             : DB::table('FavoriteLocation')->where('userId', $userId)->pluck('locationId')->flip()->all();
+        $countryLocationCounts = DB::table('Location')
+            ->where('enabled', true)
+            ->select('countryId', DB::raw('COUNT(*) as locationCount'))
+            ->groupBy('countryId')
+            ->pluck('locationCount', 'countryId');
         $locations = DB::table('Location as location')
             ->join('Country as country', 'country.id', '=', 'location.countryId')
             ->leftJoin('Region as region', 'region.id', '=', 'location.regionId')
             ->where('location.enabled', true)
-            ->where('country.enabled', true)
             ->orderBy('location.displayOrder')
             ->get([
-                'location.id', 'location.name', 'location.city', 'location.code',
+                'location.id', 'location.name', 'location.city', 'location.code', 'location.enabled',
             'location.countryId', 'location.regionId', 'country.code as countryCode',
                 'country.name as countryName', 'country.flag', 'region.name as regionName',
-        ])->map(function ($location) use ($favoriteIds) {
+        ])->map(function ($location) use ($favoriteIds, $countryLocationCounts) {
+                $location->flag = $this->resolveCountryFlag($location->countryCode, $location->flag);
+                $location->resolvedFlag = $location->flag;
+                $location->country = (object) [
+                    'id' => $location->countryId,
+                    'code' => $location->countryCode,
+                    'name' => $location->countryName,
+                    'flag' => $location->flag,
+                ];
+                $location->region = $location->regionName === null ? null : (object) [
+                    'id' => $location->regionId,
+                    'name' => $location->regionName,
+                ];
+                $location->countryLocationCount = (int) ($countryLocationCounts[$location->countryId] ?? 0);
             $location->healthyServerCount = DB::table('ProxyServer as server')
                 ->join('ServerHealth as health', 'health.serverId', '=', 'server.id')
                 ->where('server.locationId', $location->id)
@@ -89,6 +110,19 @@ class CatalogController
                 return $location;
             });
         return response()->json($locations);
+    }
+
+    private function resolveCountryFlag(?string $code, mixed $storedFlag): string
+    {
+        $stored = trim((string) ($storedFlag ?? ''));
+        if ($stored !== '') {
+            if (str_starts_with($stored, '/storage/')) return url($stored);
+            if (str_starts_with($stored, 'storage/')) return url('/'.$stored);
+            return $stored;
+        }
+        $normalized = strtoupper(trim((string) $code));
+        if (!preg_match('/^[A-Z]{2}$/', $normalized)) return '🌐';
+        return implode('', array_map(static fn (string $letter): string => mb_chr(127397 + ord($letter)), str_split($normalized)));
     }
 
     public function adminLocations(): JsonResponse

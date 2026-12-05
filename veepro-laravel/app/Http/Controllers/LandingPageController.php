@@ -50,6 +50,9 @@ class LandingPageController
         $storeUrl = $settings->get('chromeWebStoreUrl');
         $storeUrl = is_string($storeUrl) ? $storeUrl : null;
         $appName = $settings->get('applicationName') ?: 'VEEPRO VPN';
+        if (strcasecmp(trim((string) $appName), 'VEEPRO VP') === 0) {
+            $appName = 'VEEPRO VPN';
+        }
         $appearanceTokens = $appearance ? (json_decode((string) $appearance->tokens, true) ?: []) : [];
         $initialTheme = in_array($appearanceTokens['theme'] ?? 'light', ['light', 'dark'], true) ? ($appearanceTokens['theme'] ?? 'light') : 'light';
 

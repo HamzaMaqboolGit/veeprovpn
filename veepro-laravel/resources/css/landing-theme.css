@@ -1,0 +1,33 @@
+/* Public theme contract: html[data-landing-theme] is the single source of truth. */
+html[data-landing-theme="light"] { color-scheme:light; --landing-page:#F8FAFC; --landing-section:#EFF5FC; --landing-surface:#FFFFFF; --landing-heading:#0F172A; --landing-text:#64748B; --landing-muted:#64748B; --landing-border:#E2E8F0; --landing-hover:#EFF6FF; --landing-shadow:rgba(15,23,42,.08); --landing-blue:#2563EB; }
+html[data-landing-theme="dark"] { color-scheme:dark; --landing-page:#0B1120; --landing-section:#0F1929; --landing-surface:#131F31; --landing-heading:#F1F5F9; --landing-text:#A8B8CC; --landing-muted:#A8B8CC; --landing-border:#26364D; --landing-hover:#1B3150; --landing-shadow:rgba(0,0,0,.28); --landing-blue:#3B82F6; }
+body.landing-body { background:var(--landing-page); color:var(--landing-heading); transition:background-color .4s ease,color .4s ease; }
+body.landing-body a,body.landing-body button { -webkit-tap-highlight-color:transparent; }
+.highlights,.section,.faq-section { background:var(--landing-page); color:var(--landing-heading); transition:background-color .4s ease,color .4s ease; }
+.why-section,.pricing-section { background:var(--landing-section); color:var(--landing-heading); transition:background-color .4s ease,color .4s ease; }
+.hero-wave { background:var(--landing-page); transition:background-color .4s ease; }
+.section-intro h2,.why-copy h2,.steps-grid h3,.feature-card h3,.price-card h3,.price { color:var(--landing-heading); }
+.section-intro p,.why-copy p,.why-copy li,.steps-grid p,.feature-card p,.price-card>p,.price-card ul,.price small,.faq-list p { color:var(--landing-text); }
+.feature-card,.price-card,.empty-card { background:var(--landing-surface); border-color:var(--landing-border); box-shadow:0 12px 30px var(--landing-shadow); transition:background-color .4s ease,border-color .4s ease,color .4s ease,transform .4s var(--landing-nav-ease),box-shadow .4s var(--landing-nav-ease); }
+.feature-card:hover,.price-card:hover { box-shadow:0 18px 38px var(--landing-shadow); }
+.highlights-grid { border-color:var(--landing-border); }
+.highlights-grid span { color:var(--landing-text); border-color:var(--landing-border); }
+.highlights-grid svg,.feature-icon,.step-icon { color:var(--landing-blue); }
+.feature-icon.violet { background:#DBEAFE; color:#2563EB; }
+.steps-grid article:not(:last-child):after { border-color:color-mix(in srgb,var(--landing-blue) 35%,var(--landing-border)); }
+.pricing-toggle,.showcase-tabs button { background:var(--landing-surface); border-color:var(--landing-border); color:var(--landing-text); }
+.pricing-toggle button { color:var(--landing-text); }
+.pricing-toggle button.is-active { background:var(--landing-blue); color:#FFF; }
+.showcase-tabs button { color:var(--landing-text); }
+.showcase-tabs button:hover,.showcase-tabs button.is-active { background:var(--landing-hover); border-color:var(--landing-blue); color:var(--landing-heading); }
+.hero .button-dark-outline,.hero .icon-button { color:#fff; border-color:#647da3; background:#ffffff08; }
+.hero .button-dark-outline:hover,.hero .icon-button:hover { color:#fff; background:#ffffff18; border-color:#9fb7dc; }
+.faq-list,.faq-list article { border-color:var(--landing-border); }
+.faq-list button { color:var(--landing-heading); }
+.landing-footer { transition:background-color .4s ease,color .4s ease; }
+html[data-landing-theme="dark"] .landing-footer { background:#08101E; }
+html[data-landing-theme="dark"] .why-section .feature-icon,html[data-landing-theme="dark"] .why-section .step-icon { background:#183153; }
+html[data-landing-theme="dark"] .price-card li::first-letter { color:#34D399; }
+html[data-landing-theme="dark"] .button-outline { color:#BBD4FF; border-color:#5F88CF; }
+html[data-landing-theme="dark"] .showcase-device { border-color:var(--landing-border); }
+@media (prefers-reduced-motion:reduce) { body.landing-body,.highlights,.section,.faq-section,.why-section,.pricing-section,.hero-wave,.feature-card,.price-card,.landing-footer { transition:none; } }

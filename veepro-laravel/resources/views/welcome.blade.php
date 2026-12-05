@@ -7,12 +7,12 @@
     @if($settings->get('faviconUrl'))<link rel="icon" href="{{ $settings->get('faviconUrl') }}">@endif
     <meta property="og:title" content="{{ $appName }}"><meta property="og:description" content="Browse the Internet with Freedom & Privacy.">
     <title>{{ $appName }} — Browse with Freedom & Privacy</title>
-    @vite(['resources/css/landing.css','resources/js/app.js'])
+    @vite(['resources/css/landing.css','resources/css/landing-theme.css','resources/js/app.js'])
 </head>
-<script>try{const saved=localStorage.getItem('veepro-landing-theme');document.documentElement.dataset.landingTheme=saved||@json($initialTheme);}catch(e){document.documentElement.dataset.landingTheme=@json($initialTheme);}</script>
+<script>try{const saved=localStorage.getItem('veepro-landing-theme');const configured=@json($initialTheme);const system=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.landingTheme=saved||(configured==='system'?system:configured)||system;}catch(e){document.documentElement.dataset.landingTheme=@json($initialTheme);}</script>
 @php($logoLight = $settings->get('lightLogoUrl') ?: $settings->get('logoUrl'))
 @php($logoDark = $settings->get('darkLogoUrl') ?: $logoLight)
-<body class="landing-body" data-theme="{{ $initialTheme }}" style="--landing-primary:{{ $appearanceTokens['primary'] ?? '#2563EB' }};--landing-secondary:{{ $appearanceTokens['secondary'] ?? '#0EA5E9' }};--landing-background:{{ $appearanceTokens['background'] ?? '#F8FAFC' }};--landing-text:{{ $appearanceTokens['text'] ?? '#101D38' }};--landing-radius:{{ ['small'=>'10px','medium'=>'16px','large'=>'22px','rounded'=>'30px'][$appearanceTokens['radius'] ?? 'medium'] ?? '16px' }}">
+<body class="landing-body" data-theme="{{ $initialTheme }}" style="--landing-config-primary:{{ $appearanceTokens['primary'] ?? '#2563EB' }};--landing-config-secondary:{{ $appearanceTokens['secondary'] ?? '#0EA5E9' }};--landing-config-background:{{ $appearanceTokens['background'] ?? '#F8FAFC' }};--landing-config-text:{{ $appearanceTokens['text'] ?? '#101D38' }};--landing-config-radius:{{ ['small'=>'10px','medium'=>'16px','large'=>'22px','rounded'=>'30px'][$appearanceTokens['radius'] ?? 'medium'] ?? '16px' }}">
 <header class="landing-header"><nav class="landing-nav" data-landing-nav>
     <a class="landing-brand" href="#top" aria-label="VEEPRO home"><span class="brand-mark">V</span><strong>VEEPRO <em>VPN</em></strong></a>
     <div class="landing-links" data-section-links><a class="is-current" href="#top">Home</a><a href="#features">Features</a><a href="#locations">Locations</a><a href="#pricing">Pricing</a><a href="#download">Download</a><a href="#support">Support</a></div>

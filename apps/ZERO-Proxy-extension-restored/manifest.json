@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "VEEPRO VPN",
+  "short_name": "VEEPRO",
+  "version": "0.1.0",
+  "description": "A simple and intuitive browser proxy with one-click connections, location selection and data usage tracking.",
+  "action": {
+    "default_title": "VEEPRO",
+    "default_popup": "index.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "proxy",
+    "storage",
+    "alarms",
+    "webRequest",
+    "webRequestAuthProvider"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "128": "icon.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

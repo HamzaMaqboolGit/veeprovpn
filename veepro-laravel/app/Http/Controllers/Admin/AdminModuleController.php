@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use App\Services\AdminBulkActionService;
 use Stripe\StripeClient;
 use Symfony\Component\Process\Process;
 
 class AdminModuleController
 {
+    public function __construct(private readonly AdminBulkActionService $bulkActions) {}
+
     private const MODULES = [
         'users' => ['title' => 'Users', 'table' => 'User'],
         'admin-users' => ['title' => 'Admin Users', 'table' => 'User'],
@@ -161,7 +165,7 @@ class AdminModuleController
                 if ($roleId !== '') $assignedPermissionIds = DB::table('RolePermission')->where('roleId', $roleId)->pluck('permissionId')->all();
             }
             if (in_array($module, ['locations', 'regions', 'proxy-servers', 'offers-campaigns', 'coupon-codes'], true)) {
-                $countries = DB::table('Country')->orderBy('name')->get(['id', 'name', 'code']);
+                $countries = DB::table('Country')->orderBy('name')->get(['id', 'name', 'code', 'flag', 'enabled']);
                 $regions = DB::table('Region')->orderBy('name')->get(['id', 'name', 'countryId']);
                 $packages = DB::table('Package')->orderBy('displayOrder')->orderBy('name')->get(['id', 'name', 'slug']);
                 $locations = DB::table('Location')->orderBy('name')->get(['id', 'name', 'city']);
@@ -703,7 +707,7 @@ class AdminModuleController
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record updated.');
     }
 
-    public function destroy(string $module, string $id)
+    public function destroy(Request $request, string $module, string $id)
     {
         abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
         $definition = self::MODULES[$module];
@@ -727,7 +731,7 @@ class AdminModuleController
             abort_unless(Schema::hasColumn($definition['table'], 'enabled'), 422, 'Country archiving is not supported by this schema');
             $query->update(['enabled' => false]);
             $this->audit('ARCHIVE', $definition['table'], $id, $module);
-            return redirect()->route('admin.module', $module)->with('status', 'Country archived.');
+            return redirect()->route('admin.module', $module)->with('status', 'Country disabled and removed from the active catalog.');
         }
         if ($module === 'regions') {
             try {
@@ -739,6 +743,19 @@ class AdminModuleController
             return redirect()->route('admin.module', $module)->with('status', 'Region removed.');
         }
         if ($module === 'packages') {
+            if ($request->boolean('permanent')) {
+                abort_if(DB::table('Subscription')->where('packageId', $id)->exists(), 422, 'This package has subscription history and can only be archived.');
+                try {
+                    DB::transaction(function () use ($id): void {
+                        DB::table('PackageLocation')->where('packageId', $id)->delete();
+                        DB::table('Package')->where('id', $id)->delete();
+                    });
+                } catch (\Throwable) {
+                    return redirect()->route('admin.module', $module)->withErrors(['module' => 'This package is referenced by protected records and cannot be permanently deleted. Archive it instead.']);
+                }
+                $this->audit('DELETE', 'Package', $id, $module, ['permanent' => true]);
+                return redirect()->route('admin.module', $module)->with('status', 'Package permanently deleted.');
+            }
             abort_if(DB::table('Subscription')->where('packageId', $id)->whereIn('status', ['ACTIVE', 'TRIALING'])->exists(), 422, 'Package is assigned to active subscriptions and cannot be archived.');
             $defaultValue = DB::table('GlobalSetting')->where('key', 'defaultFreePackageId')->value('value');
             $defaultId = json_decode((string) $defaultValue, true);
@@ -746,17 +763,17 @@ class AdminModuleController
             abort_if((string) $defaultId === $id, 422, 'Change the default free package before archiving it.');
             $query->update(['active' => false]);
             $this->audit('ARCHIVE', $definition['table'], $id, $module);
-            return redirect()->route('admin.module', $module)->with('status', 'Package archived.');
+            return redirect()->route('admin.module', $module)->with('status', 'Package archived and removed from the active catalog.');
         }
         if ($module === 'proxy-servers') {
             $query->update(['enabled' => false, 'maintenance' => true]);
             $this->audit('ARCHIVE', $definition['table'], $id, $module);
-            return redirect()->route('admin.module', $module)->with('status', 'Proxy server archived.');
+            return redirect()->route('admin.module', $module)->with('status', 'Proxy server archived and removed from active availability.');
         }
         if ($module === 'coupon-codes') {
             $query->update(['active' => false, 'updatedAt' => now()]);
             $this->audit('ARCHIVE', $definition['table'], $id, $module);
-            return redirect()->route('admin.module', $module)->with('status', 'Coupon archived.');
+            return redirect()->route('admin.module', $module)->with('status', 'Coupon disabled and removed from active use.');
         }
         if (in_array($module, ['feature-manager', 'notifications', 'offers-campaigns'], true) && Schema::hasColumn($definition['table'], 'active')) {
             $query->update(['active' => false, ...($this->hasColumn($definition['table'], 'updatedAt') ? ['updatedAt' => now()] : [])]);
@@ -766,6 +783,54 @@ class AdminModuleController
         $this->audit('DELETE', $definition['table'], $id, $module);
 
         return redirect()->route('admin.module', $module)->with('status', $definition['title'].' record removed.');
+    }
+
+    public function bulkDelete(Request $request, string $module)
+    {
+        abort_unless(isset(self::MODULES[$module], self::EDITABLE[$module]), 404);
+        abort_if(in_array($module, ['admin-users', 'roles-permissions', 'payments', 'subscriptions', 'invoices', 'refunds', 'proxy-sessions', 'usage-analytics', 'usage-records', 'bandwidth-usage', 'audit-logs', 'backups-restore', 'login-attempts', 'stripe-webhook-events', 'email-delivery-logs'], true), 403, 'Bulk deletion is not available for protected records.');
+        $ids = collect($request->input('ids', []))->filter(fn ($id) => is_string($id) && $id !== '')->unique()->values();
+        abort_if($ids->isEmpty(), 422, 'Select at least one record.');
+        $definition = self::MODULES[$module];
+        $result = $this->bulkActions->delete($ids->all(),
+            function (string $id) use ($module, $definition): bool {
+                if ($module !== 'users') return $this->recordQuery($definition['table'], $id, false)->exists();
+                return DB::table('User as user')->where('user.id', $id)->where('user.id', '!=', (string) auth()->id())->whereNotExists(function ($roles): void {
+                    $roles->selectRaw('1')->from('UserRole as link')->join('Role as role', 'role.id', '=', 'link.roleId')->whereColumn('link.userId', 'user.id')->whereIn(DB::raw('UPPER(role.name)'), ['ADMIN', 'SUPER_ADMIN']);
+                })->exists();
+            },
+            function (string $id) use ($module, $definition): void {
+                $query = $this->recordQuery($definition['table'], $id, $module === 'admin-users');
+                if ($module === 'countries' && Schema::hasColumn($definition['table'], 'enabled')) {
+                    $query->update(['enabled' => false]); $this->audit('ARCHIVE', $definition['table'], $id, $module, ['bulk' => true]);
+                } elseif (in_array($module, ['packages', 'proxy-servers', 'coupon-codes', 'feature-manager', 'notifications', 'offers-campaigns'], true)) {
+                    $column = in_array($module, ['packages', 'coupon-codes', 'notifications', 'offers-campaigns'], true) ? 'active' : 'enabled';
+                    if (Schema::hasColumn($definition['table'], $column)) { $query->update([$column => false, ...($this->hasColumn($definition['table'], 'updatedAt') ? ['updatedAt' => now()] : [])]); $this->audit('ARCHIVE', $definition['table'], $id, $module, ['bulk' => true]); }
+                    else { $query->delete(); $this->audit('DELETE', $definition['table'], $id, $module, ['bulk' => true]); }
+                } else { $query->delete(); $this->audit('DELETE', $definition['table'], $id, $module, ['bulk' => true]); }
+            });
+        $deleted = $result['deleted']; $skipped = $result['skipped'];
+        $archiveModules = ['countries', 'packages', 'proxy-servers', 'feature-manager', 'notifications', 'offers-campaigns', 'coupon-codes'];
+        $verb = in_array($module, $archiveModules, true) ? 'archived/disabled' : 'deleted';
+        return redirect()->route('admin.module', $module)->with('status', "Bulk action completed: {$deleted} {$verb}, {$skipped} skipped.");
+    }
+
+    public function bulkStatus(Request $request, string $module)
+    {
+        abort_unless(isset(self::MODULES[$module]), 404);
+        $columns = ['countries' => 'enabled', 'locations' => 'enabled', 'proxy-servers' => 'enabled', 'packages' => 'active', 'feature-manager' => 'enabled', 'notifications' => 'active', 'offers-campaigns' => 'active', 'coupon-codes' => 'active'];
+        abort_unless(isset($columns[$module]), 403, 'Bulk status changes are not supported for this module.');
+        $ids = collect($request->input('ids', []))->filter(fn ($id) => is_string($id) && $id !== '')->unique()->values();
+        abort_if($ids->isEmpty(), 422, 'Select at least one record.');
+        $column = $columns[$module]; $table = self::MODULES[$module]['table']; $enabled = $request->boolean('enabled');
+        $result = $this->bulkActions->status($ids->all(), function (string $id) use ($table, $column, $enabled, $module): bool {
+            $changed = DB::table($table)->where('id', $id)->update([$column => $enabled, ...($this->hasColumn($table, 'updatedAt') ? ['updatedAt' => now()] : [])]);
+            if ($changed === 0 && ! DB::table($table)->where('id', $id)->exists()) return false;
+            $this->audit($enabled ? 'ENABLE' : 'DISABLE', $table, $id, $module, ['bulk' => true]);
+            return true;
+        });
+        $changed = $result['changed']; $skipped = $result['skipped'];
+        return redirect()->route('admin.module', $module)->with('status', "Bulk status update completed: {$changed} changed, {$skipped} skipped.");
     }
 
     public function duplicatePackage(string $id)
@@ -860,7 +925,16 @@ class AdminModuleController
             $rules['password'] = [$updating ? 'nullable' : 'required', 'string', 'min:8', 'max:255', 'confirmed'];
             $rules['roleId'] = [$updating ? 'nullable' : 'required', 'string', 'exists:Role,id'];
         }
+        if ($module === 'countries') {
+            $rules['flag'] = $request->hasFile('flag') ? ['nullable'] : ['nullable', 'string', 'max:2048'];
+        }
         $data = $request->validate($rules);
+        // MySQL requires a concrete display order for catalog records. The
+        // admin form may legitimately leave this optional field blank, so
+        // normalize an empty value before building the insert payload.
+        if ($module === 'packages' && (($data['displayOrder'] ?? null) === null || $data['displayOrder'] === '')) {
+            $data['displayOrder'] = 0;
+        }
         $columns = Schema::getColumnListing($table);
         $payload = [];
         foreach ($fields as $field) {
@@ -886,7 +960,30 @@ class AdminModuleController
             unset($payload['password']);
             if ((string) $data['password'] !== '') $payload['passwordEncrypted'] = $this->encryptCredential((string) $data['password']);
         }
+        if ($module === 'countries' && $request->hasFile('flag')) {
+            $file = $request->file('flag');
+            abort_unless($file->isValid(), 422, 'The country flag upload is invalid.');
+            abort_unless(in_array(strtolower((string) $file->extension()), ['png', 'webp', 'svg'], true), 422, 'Country flags must be PNG, WebP or SVG files.');
+            abort_unless((int) $file->getSize() <= 1024 * 1024, 422, 'Country flag files must be 1 MB or smaller.');
+            $extension = strtolower((string) $file->extension());
+            if ($extension === 'svg') {
+                $svg = (string) file_get_contents($file->getRealPath());
+                abort_if(preg_match('/<script|javascript:|on[a-z]+\s*=|<!ENTITY/i', $svg), 422, 'This SVG contains unsafe content.');
+                $payload['flag'] = '/storage/'.$this->storeCountryFlagContents($svg, 'svg');
+            } else {
+                $payload['flag'] = '/storage/'.$file->store('countries', 'public');
+            }
+        } elseif ($module === 'countries' && $request->boolean('removeFlag')) {
+            $payload['flag'] = null;
+        }
         return $payload;
+    }
+
+    private function storeCountryFlagContents(string $contents, string $extension): string
+    {
+        $path = 'countries/'.Str::uuid().'.'.$extension;
+        Storage::disk('public')->put($path, $contents);
+        return $path;
     }
 
     private function syncLocationRelations(string $locationId, Request $request): void

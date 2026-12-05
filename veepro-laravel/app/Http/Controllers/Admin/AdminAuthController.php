@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,37 @@ use Illuminate\Support\Str;
 
 class AdminAuthController
 {
+    public function accountSettings()
+    {
+        return view('admin.account-settings', ['administrator' => auth()->user()]);
+    }
+
+    public function updateAccountSettings(Request $request)
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:191'],
+            'email' => ['required', 'email', 'max:191', 'unique:User,email,'.$user->id.',id'],
+            'currentPassword' => ['nullable', 'string'],
+            'newPassword' => ['nullable', 'string', 'min:12', 'confirmed'],
+        ]);
+        if (!empty($data['newPassword'])) {
+            if (!Hash::check((string) ($data['currentPassword'] ?? ''), (string) $user->passwordHash)) {
+                throw ValidationException::withMessages(['currentPassword' => 'The current password is incorrect.']);
+            }
+        }
+        $updates = ['name' => trim($data['name']), 'email' => strtolower(trim($data['email'])), 'updatedAt' => now()];
+        if (!empty($data['newPassword'])) $updates['passwordHash'] = Hash::make($data['newPassword']);
+        DB::table('User')->where('id', $user->id)->update($updates);
+        $this->auditAccountChange($user->id, array_keys($updates));
+        return redirect()->route('admin.account-settings')->with('status', 'Account settings saved.');
+    }
+
+    private function auditAccountChange(string $userId, array $fields): void
+    {
+        DB::table('AuditLog')->insert(['id' => (string) Str::uuid(), 'userId' => $userId, 'action' => 'UPDATE', 'entity' => 'User', 'entityId' => $userId, 'metadata' => json_encode(['channel' => 'account-settings', 'fields' => array_values(array_diff($fields, ['passwordHash']))], JSON_UNESCAPED_SLASHES), 'createdAt' => now()]);
+    }
+
     public function showLogin()
     {
         return view('admin.login');

@@ -21,6 +21,8 @@ Route::get('/admin/login', [AdminAuthController::class, 'showLogin'])->name('adm
 Route::post('/admin/login', [AdminAuthController::class, 'login'])->middleware([VeeproDatabaseAvailable::class, 'throttle:admin-login'])->name('admin.login.submit');
 Route::middleware([VeeproDatabaseAvailable::class, 'auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', AdminDashboardController::class)->name('dashboard');
+    Route::get('/account-settings', [AdminAuthController::class, 'accountSettings'])->name('account-settings');
+    Route::put('/account-settings', [AdminAuthController::class, 'updateAccountSettings'])->name('account-settings.update');
     Route::get('/module/users', [AdminModuleController::class, 'users'])->name('module.users');
     Route::get('/module/usage-analytics/export', [AdminModuleController::class, 'usageExport'])->name('module.usage-export');
     Route::post('/module/general-settings/save', [AdminModuleController::class, 'saveGeneralSettings'])->name('module.general-settings.save');
@@ -38,6 +40,8 @@ Route::middleware([VeeproDatabaseAvailable::class, 'auth', 'admin'])->prefix('ad
     Route::post('/module/{module}', [AdminModuleController::class, 'store'])->name('module.store');
     Route::put('/module/{module}/{id}', [AdminModuleController::class, 'update'])->name('module.update');
     Route::delete('/module/{module}/{id}', [AdminModuleController::class, 'destroy'])->name('module.destroy');
+    Route::post('/module/{module}/bulk-delete', [AdminModuleController::class, 'bulkDelete'])->name('module.bulk-delete');
+    Route::post('/module/{module}/bulk-status', [AdminModuleController::class, 'bulkStatus'])->name('module.bulk-status');
     Route::post('/module/packages/{id}/duplicate', [AdminModuleController::class, 'duplicatePackage'])->name('module.package-duplicate');
     Route::post('/module/packages/{id}/active', [AdminModuleController::class, 'setPackageActive'])->name('module.package-active');
     Route::post('/module/roles-permissions/{id}/permissions', [AdminModuleController::class, 'saveRolePermissions'])->name('module.permissions');
